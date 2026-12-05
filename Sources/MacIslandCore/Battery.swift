@@ -46,3 +46,12 @@ public enum BatteryEvent: Equatable {
         return nil
     }
 }
+
+public enum PowerScripts {
+    /// No existe API pública para cambiar el ahorro de batería: se usa `pmset`, que exige administrador.
+    /// El texto es fijo; macOS pide la autorización y MacIsland nunca ve la contraseña.
+    public static func lowPowerMode(_ on: Bool) -> String {
+        "do shell script \"/usr/bin/pmset -a lowpowermode \(on ? 1 : 0)\" "
+            + "with prompt \"MacIsland quiere cambiar el ahorro de batería.\" with administrator privileges"
+    }
+}

@@ -6,14 +6,14 @@ import MacIslandCore
 #endif
 
 enum LargeTab: String, CaseIterable, Identifiable {
-    case media, time, files, activity, system
+    case media, time, files, weather, system
     var id: String { rawValue }
     var title: String {
         switch self {
         case .media: return "Música y vídeo"
         case .time: return "Temporizador"
         case .files: return "Archivos"
-        case .activity: return "Actividad"
+        case .weather: return "El tiempo"
         case .system: return "Sistema"
         }
     }
@@ -21,7 +21,7 @@ enum LargeTab: String, CaseIterable, Identifiable {
         switch self {
         case .media: return "music.note"
         case .time: return "timer"
-        case .activity: return "bell"
+        case .weather: return "cloud.sun"
         case .files: return "tray.full"
         case .system: return "slider.horizontal.3"
         }
@@ -45,6 +45,7 @@ final class IslandModel: ObservableObject {
     let battery = BatteryService()
     let clipboard = ClipboardService()
     let shelf = ShelfService()
+    let weather = WeatherService()
     let pager = PagerState()
     let alerts = AlertService()
 
@@ -56,6 +57,7 @@ final class IslandModel: ObservableObject {
     @Published var largeTab = LargeTab.media
 
     var openPreferences: () -> Void = {}
+    var openWeatherSettings: () -> Void = {}
 
     private var transients: [ActivityKind: Activity] = [:]
     private var since: [ActivityKind: Date] = [:]
@@ -117,6 +119,7 @@ final class IslandModel: ObservableObject {
         brightness.stop()
         battery.stop()
         clipboard.stop()
+        weather.stop()
         alerts.stop()
         started = false
     }
@@ -128,7 +131,8 @@ final class IslandModel: ObservableObject {
         on && p.volumeEnabled ? volume.start() : volume.stop()
         on && p.brightnessEnabled ? brightness.start() : brightness.stop()
         on && p.batteryEnabled ? battery.start() : battery.stop()
-        clipboard.configure(enabled: on && p.clipboardEnabled, preview: p.clipboardPreview, history: p.clipboardHistory)
+        clipboard.configure(enabled: on && p.clipboardEnabled)
+        weather.configure(enabled: on && p.weatherEnabled)
         alerts.configure(calendar: on && p.notificationsEnabled && p.calendarAlerts)
         if !p.notificationsEnabled { changeQueue { $0.clear() } }
         if !p.timerEnabled { timers.cancel() }
@@ -194,7 +198,7 @@ final class IslandModel: ObservableObject {
             case .media: return p.mediaEnabled
             case .time: return p.timerEnabled || p.stopwatchEnabled
             case .files: return p.shelfEnabled
-            case .activity: return p.notificationsEnabled || p.clipboardEnabled
+            case .weather: return p.weatherEnabled
             case .system: return true
             }
         }
@@ -239,12 +243,6 @@ final class IslandModel: ObservableObject {
 
     func dismissNotification() {
         changeQueue { $0.dismissCurrent() }
-        refresh()
-    }
-
-    func clearActivity() {
-        changeQueue { $0.clear() }
-        clipboard.clearHistory()
         refresh()
     }
 

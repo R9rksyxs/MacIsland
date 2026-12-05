@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let model = IslandModel(store: store)
         self.model = model
         model.openPreferences = { [weak self] in self?.showPreferences() }
+        model.openWeatherSettings = { [weak self] in self?.showWeatherPreferences() }
         windowController = IslandWindowController(model: model, store: store)
         model.start()
         for url in pendingURLs { handle(url) }
@@ -102,10 +103,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Preferencias
 
+    private let preferencesSelection = PreferencesSelection()
+
+    func showWeatherPreferences() {
+        preferencesSelection.tab = .weather
+        showPreferences()
+    }
+
     func showPreferences() {
         guard let model = model else { return }
         if preferencesWindow == nil {
-            let view = PreferencesView(store: store, model: model)
+            let view = PreferencesView(store: store, model: model, selection: preferencesSelection)
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
             window.title = "Preferencias de MacIsland"
             window.styleMask = [.titled, .closable, .miniaturizable]

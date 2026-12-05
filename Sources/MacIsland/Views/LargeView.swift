@@ -59,7 +59,8 @@ struct LargeView: View {
         case .media: mediaTab
         case .time: TimerPane(timers: timers, showTimer: prefs.timerEnabled, showStopwatch: prefs.stopwatchEnabled)
         case .files: ShelfPane(shelf: shelf)
-        case .activity: activityTab
+        case .weather:
+            WeatherPane(weather: model.weather) { model.send(.close); model.openWeatherSettings() }
         case .system: systemTab
         }
     }
@@ -109,44 +110,10 @@ struct LargeView: View {
         }
     }
 
-    private var activityTab: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Actividad reciente").font(.system(size: 13, weight: .semibold))
-                    Spacer()
-                    Button("Limpiar") { model.clearActivity() }.buttonStyle(IslandButtonStyle())
-                }
-                if let entry = clipboard.latest { ClipboardCard(clipboard: clipboard).id(entry.id) }
-                if prefs.clipboardHistory {
-                    ForEach(clipboard.history.dropFirst()) { entry in
-                        HStack {
-                            Image(systemName: entry.symbol)
-                            Text(entry.preview ?? entry.kind).lineLimit(1)
-                            Spacer()
-                            if entry.text != nil {
-                                IconButton(symbol: "doc.on.doc", label: "Copiar de nuevo") { clipboard.copyAgain(entry) }
-                            }
-                        }
-                    }
-                }
-                ForEach(model.queue.history) { NotificationRow(note: $0) }
-                if model.queue.history.isEmpty && clipboard.latest == nil {
-                    Text("Todavía no hay actividad.").foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-
     private var systemTab: some View {
         VStack(alignment: .leading, spacing: 12) {
             if prefs.batteryEnabled, let r = battery.reading {
-                HStack {
-                    Label("Batería \(r.percent) %", systemImage: r.symbolName)
-                    Spacer()
-                    Text(r.timeText ?? (r.onAC ? "Conectado a la corriente" : "Calculando…")).foregroundStyle(.secondary)
-                }
-                LevelBar(value: Double(r.percent) / 100, tint: r.percent <= 20 ? .red : .green)
+                BatteryCard(battery: battery, reading: r)
             }
             if prefs.volumeEnabled {
                 LevelCard(symbol: volume.symbolName, title: "Volumen", value: volume.muted ? 0 : volume.level) {
@@ -169,6 +136,57 @@ struct LargeView: View {
                 .foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+/// Batería: al pulsarla se activa o desactiva el ahorro de batería.
+struct BatteryCard: View {
+    @ObservedObject var battery: BatteryService
+    let reading: BatteryReading
+
+    var body: some View {
+        let on = battery.lowPower
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        Button { battery.toggleLowPower() } label: {
+            VStack(spacing: 8) {
+                HStack {
+                    Label("Batería \(reading.percent) %", systemImage: reading.symbolName).monospacedDigit()
+                    Spacer()
+                    Text(reading.timeText ?? (reading.onAC ? "Conectado a la corriente" : "Calculando…"))
+                        .foregroundStyle(.secondary)
+                }
+                LevelBar(value: Double(reading.percent) / 100, tint: on ? .yellow : reading.percent <= 20 ? .red : .green)
+                    .allowsHitTesting(false)
+                HStack(spacing: 6) {
+                    Image(systemName: on ? "leaf.fill" : "leaf").foregroundStyle(on ? Color.yellow : Color.white.opacity(0.6))
+                    Text(status).foregroundStyle(battery.powerError == nil ? Color.white.opacity(0.65) : .orange)
+                        .lineLimit(1)
+                    Spacer()
+                    if battery.switchingPower {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Capsule().fill(on ? Color.yellow : Color.white.opacity(0.18))
+                            .frame(width: 28, height: 16)
+                            .overlay(Circle().fill(Color.white).padding(2), alignment: on ? .trailing : .leading)
+                    }
+                }
+                .font(.system(size: 11, weight: .medium))
+            }
+            .padding(10)
+            .background(shape.fill(on ? Color.yellow.opacity(0.13) : Color.white.opacity(0.06)))
+            .overlay(shape.strokeBorder(on ? Color.yellow.opacity(0.35) : Color.white.opacity(0.08), lineWidth: 0.5))
+            .contentShape(shape)
+        }
+        .buttonStyle(PressStyle())
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: on)
+        .onAppear { battery.readLowPower() }
+        .accessibilityLabel(on ? "Desactivar el ahorro de batería" : "Activar el ahorro de batería")
+    }
+
+    private var status: String {
+        if let error = battery.powerError { return error }
+        if battery.switchingPower { return "Esperando tu autorización…" }
+        return battery.lowPower ? "Ahorro de batería activado" : "Pulsa para activar el ahorro de batería"
     }
 }
 

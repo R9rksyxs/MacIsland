@@ -3,17 +3,77 @@ import SwiftUI
 import MacIslandCore
 #endif
 
+enum PreferencesTab: Hashable { case general, appearance, features, weather, behavior }
+
+@MainActor
+final class PreferencesSelection: ObservableObject {
+    @Published var tab = PreferencesTab.general
+}
+
+private struct WeatherPreferences: View {
+    @ObservedObject var store: SettingsStore
+    @ObservedObject var weather: WeatherService
+    @State var query = ""
+
+    var body: some View {
+        Form {
+            Section("El tiempo") {
+                Toggle("Mostrar el tiempo", isOn: $store.prefs.weatherEnabled)
+                if let place = weather.place {
+                    LabeledContent("Lugar actual", value: [place.name, place.detail].filter { !$0.isEmpty }.joined(separator: " · "))
+                }
+                Button("Usar mi ubicación") { weather.useCurrentLocation() }
+                    .disabled(!store.prefs.weatherEnabled)
+            }
+            Section("Elegir ciudad") {
+                HStack {
+                    TextField("Nombre de la ciudad", text: $query).onSubmit { weather.search(query) }
+                    Button("Buscar") { weather.search(query) }
+                        .disabled(query.trimmingCharacters(in: .whitespaces).count < 2)
+                }
+                .disabled(!store.prefs.weatherEnabled)
+                ForEach(weather.results, id: \.id) { place in
+                    Button {
+                        weather.select(place)
+                        query = ""
+                    } label: {
+                        HStack {
+                            Text(place.name)
+                            Spacer()
+                            Text(place.detail).foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                if let message = weather.message { Text(message).font(.caption).foregroundStyle(.orange) }
+                Text("Datos de Open-Meteo.com (CC BY 4.0), gratuito para uso no comercial. Se envían el nombre buscado o tus coordenadas redondeadas a un kilómetro aproximadamente.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
 struct PreferencesView: View {
     @ObservedObject var store: SettingsStore
     let model: IslandModel
+    @ObservedObject var selection: PreferencesSelection
 
     var body: some View {
-        TabView {
+        TabView(selection: $selection.tab) {
             GeneralPane(store: store).tabItem { Label("General", systemImage: "gearshape") }
+                .tag(PreferencesTab.general)
             AppearancePane(store: store).tabItem { Label("Apariencia", systemImage: "paintbrush") }
+                .tag(PreferencesTab.appearance)
             FeaturesPane(store: store, model: model)
                 .tabItem { Label("Funcionalidades", systemImage: "square.grid.2x2") }
+                .tag(PreferencesTab.features)
+            WeatherPreferences(store: store, weather: model.weather)
+                .tabItem { Label("El tiempo", systemImage: "cloud.sun") }
+                .tag(PreferencesTab.weather)
             BehaviorPane(store: store).tabItem { Label("Comportamiento", systemImage: "cursorarrow.motionlines") }
+                .tag(PreferencesTab.behavior)
         }
         .frame(width: 560, height: 560)
     }
@@ -139,10 +199,7 @@ private struct FeaturesPane: View {
             }
             Section("Portapapeles") {
                 Toggle("Indicador al copiar", isOn: $store.prefs.clipboardEnabled)
-                Toggle("Vista previa del texto", isOn: $store.prefs.clipboardPreview).disabled(!store.prefs.clipboardEnabled)
-                Toggle("Historial (solo en memoria)", isOn: $store.prefs.clipboardHistory)
-                    .disabled(!store.prefs.clipboardEnabled || !store.prefs.clipboardPreview)
-                note("La vista previa lee el portapapeles; macOS puede pedirte permiso.")
+                note("Solo se detecta que has copiado algo; el contenido no se lee.")
             }
             Section("Archivos y gestos") {
                 Toggle("Bandeja de archivos y AirDrop", isOn: $store.prefs.shelfEnabled)

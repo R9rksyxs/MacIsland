@@ -40,6 +40,11 @@ final class ScriptCompileTests: XCTestCase {
         try compile(MediaScripts.quickTimeSeek(5), requires: path)
     }
 
+    func testLowPowerMode() throws {
+        try compile(PowerScripts.lowPowerMode(true), requires: "/usr/bin/osascript")
+        try compile(PowerScripts.lowPowerMode(false), requires: "/usr/bin/osascript")
+    }
+
     func testMusic() throws {
         let path = "/System/Applications/Music.app"
         try compile(try XCTUnwrap(MediaScripts.status(.appleMusic)), requires: path)

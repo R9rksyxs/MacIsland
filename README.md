@@ -74,6 +74,19 @@ macOS usa por defecto los gestos de tres o cuatro dedos para cambiar de escritor
 Si tienes activado el arrastre con tres dedos (Accesibilidad), el gesto no puede funcionar. Con dos dedos funciona siempre.
 Si tres dedos no responden, activa **Captura avanzada** en Preferencias (pide Monitorización de entrada).
 
+## El tiempo
+
+Elige una ciudad en Preferencias → El tiempo o pulsa «Usar mi ubicación». Los datos son de
+[Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), gratuitos solo para uso no comercial.
+macOS no ofrece forma de leer los datos de la app Tiempo, y WeatherKit exige una cuenta de pago
+del Apple Developer Program. La pestaña incluye un botón para abrir la app Tiempo.
+
+## Ahorro de batería
+
+En la pestaña Sistema, pulsa la tarjeta de la batería para activarlo o desactivarlo. macOS no
+ofrece una API pública para cambiarlo, así que se usa `pmset`, que pide autorización de
+administrador cada vez. Se aplica tanto con batería como con el cargador conectado.
+
 ## Permisos
 
 | Permiso | Cuándo se pide | Para qué |
@@ -84,7 +97,8 @@ Si tres dedos no responden, activa **Captura avanzada** en Preferencias (pide Mo
 | Escritorio, Documentos, Descargas | Al usar archivos de esas carpetas en la bandeja | Abrirlos y compartirlos |
 | Monitorización de entrada | Solo con la captura avanzada de gestos | Leer los toques del trackpad |
 | Accesibilidad | Al usar teclas multimedia sin reproductor detectado | Enviar play/pausa |
-| Portapapeles | Solo con la vista previa activada | Leer el texto copiado |
+| Ubicación | Solo al pulsar «Usar mi ubicación» | El tiempo de donde estás |
+| Administrador | Al pulsar la tarjeta de la batería | Cambiar el ahorro de batería |
 
 Con la firma local (ad-hoc), macOS puede volver a pedir permisos después de cada recompilación.
 Si un permiso se atasca: `tccutil reset All com.mikel.macisland`.

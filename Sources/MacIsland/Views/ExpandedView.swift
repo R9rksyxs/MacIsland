@@ -45,6 +45,9 @@ struct ExpandedView: View {
                 }
             }
             .padding(.leading, 16)
+            if model.store.prefs.weatherEnabled && !timers.isCountdownActive && shelf.items.isEmpty {
+                WeatherChip(weather: model.weather) { model.openLarge(.weather) }.padding(.leading, 8)
+            }
             if model.store.prefs.shelfEnabled && !shelf.items.isEmpty {
                 Button { model.openLarge(.files) } label: {
                     Label("\(shelf.items.count)", systemImage: "tray.full.fill").monospacedDigit()
@@ -117,27 +120,6 @@ struct LevelCard: View {
             }
             .font(.system(size: 13, weight: .semibold))
             LevelBar(value: value, onChange: onChange)
-        }
-    }
-}
-
-struct ClipboardCard: View {
-    @ObservedObject var clipboard: ClipboardService
-
-    var body: some View {
-        if let entry = clipboard.latest {
-            HStack(spacing: 12) {
-                Image(systemName: entry.symbol).font(.system(size: 22))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.kind).font(.system(size: 13, weight: .semibold))
-                    Text(entry.preview ?? "Vista previa desactivada")
-                        .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
-                }
-                Spacer()
-                if entry.text != nil {
-                    IconButton(symbol: "doc.on.doc", label: "Copiar de nuevo") { clipboard.copyAgain(entry) }
-                }
-            }
         }
     }
 }

@@ -8,7 +8,11 @@ import MacIslandCore
 @MainActor
 final class BatteryService: ObservableObject {
     @Published private(set) var reading: BatteryReading?
+    @Published private(set) var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @Published private(set) var switchingPower = false
+    @Published private(set) var powerError: String?
     var onEvent: (BatteryEvent) -> Void = { _ in }
+    private var powerObserver: NSObjectProtocol?
 
     private var source: CFRunLoopSource?
 
@@ -25,6 +29,12 @@ final class BatteryService: ObservableObject {
             CFRunLoopAddSource(CFRunLoopGetMain(), s, .commonModes)
             source = s
         }
+        powerObserver = NotificationCenter.default.addObserver(
+            forName: Notification.Name.NSProcessInfoPowerStateDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.readLowPower() }
+        }
+        readLowPower()
         refresh()
     }
 
@@ -32,6 +42,46 @@ final class BatteryService: ObservableObject {
         if let s = source { CFRunLoopRemoveSource(CFRunLoopGetMain(), s, .commonModes) }
         source = nil
         reading = nil
+        if let observer = powerObserver { NotificationCenter.default.removeObserver(observer) }
+        powerObserver = nil
+    }
+
+    // MARK: - Ahorro de batería
+
+    func toggleLowPower() {
+        guard !switchingPower else { return }
+        switchingPower = true
+        powerError = nil
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        process.arguments = ["-e", PowerScripts.lowPowerMode(!ProcessInfo.processInfo.isLowPowerModeEnabled)]
+        let errors = Pipe()
+        process.standardError = errors
+        process.standardOutput = FileHandle.nullDevice
+        process.terminationHandler = { [weak self] finished in
+            let text = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            let status = finished.terminationStatus
+            Task { @MainActor in self?.powerSwitched(status: status, errors: text) }
+        }
+        do {
+            try process.run()
+        } catch {
+            switchingPower = false
+            powerError = "No se pudo cambiar el ahorro de batería."
+        }
+    }
+
+    private func powerSwitched(status: Int32, errors: String) {
+        switchingPower = false
+        // -128: el usuario canceló el diálogo.
+        if status != 0 && !errors.contains("-128") { powerError = "No se pudo cambiar el ahorro de batería." }
+        readLowPower()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.readLowPower() }
+    }
+
+    func readLowPower() {
+        let value = ProcessInfo.processInfo.isLowPowerModeEnabled
+        if value != lowPower { lowPower = value }
     }
 
     private func refresh() {

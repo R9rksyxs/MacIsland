@@ -60,6 +60,8 @@ Core Animation. AVFoundation no se usa: no da acceso a lo que reproducen otras a
 | HUD del sistema | No se oculta | No hay forma pública de suprimirlo |
 | Batería | IOKit Power Sources | El tiempo estimado tarda en aparecer |
 | Portapapeles | `NSPasteboard.changeCount` cada 0,7 s | No existe notificación de cambio |
+| El tiempo | Open-Meteo por https, cada 30 min; ciudad o CoreLocation | Uso no comercial; WeatherKit requiere el programa de pago |
+| Ahorro de batería | Estado con `ProcessInfo`; cambio con `pmset -a lowpowermode` vía `osascript` | Pide administrador cada vez; no hay API pública |
 | Bandeja de archivos | Marcadores a los originales; arrastre de SwiftUI y AppKit | Las promesas de archivo (p. ej. fotos de la app Fotos) pueden no aceptarse |
 | AirDrop | `NSSharingService` | El destinatario se elige siempre en la ventana del sistema |
 | Abrir la bandeja al arrastrar | Monitor global + tipos del portapapeles de arrastre | No se lee el contenido hasta que sueltas |
@@ -81,8 +83,8 @@ La app tampoco está preparada para el sandbox.
 - `macisland://` lo puede invocar cualquier app o web: solo admite avisos (marcados como externos,
   recortados y limitados a 5 cada 10 s), temporizadores y abrir preferencias. No descarga nada.
 - La bandeja nunca mueve ni borra originales; solo elimina las copias de imágenes que ella misma creó.
-- El historial del portapapeles está desactivado, vive en memoria e ignora los tipos marcados
-  como confidenciales o efímeros.
+- El portapapeles solo se vigila por tipos: no se lee su contenido y se ignoran los marcados como confidenciales.
+- El tiempo solo hace peticiones tras elegir ciudad o ubicación; las coordenadas se redondean a dos decimales.
 
 ## 6. Rendimiento
 

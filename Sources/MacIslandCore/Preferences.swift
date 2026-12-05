@@ -47,12 +47,11 @@ public struct Preferences: Codable, Equatable {
     public var volumeEnabled = true
     public var brightnessEnabled = false      // usa una API privada: desactivado por defecto
     public var shelfEnabled = true
+    public var weatherEnabled = true
     public var swipeEnabled = true
     public var swipeAdvanced = false          // requiere Monitorización de entrada
 
     // Opciones que requieren consentimiento expreso
-    public var clipboardPreview = false
-    public var clipboardHistory = false
     public var calendarAlerts = false
     public var externalNowPlaying = false     // herramienta externa que usa MediaRemote (privado)
 

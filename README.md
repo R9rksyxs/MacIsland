@@ -3,13 +3,11 @@
 Una isla dinámica para el notch del MacBook, escrita en Swift, SwiftUI y AppKit.
 Requisitos: Apple Silicon y macOS 14 o posterior.
 
-## Estado de esta entrega
+## Estado
 
-**El código todavía no se ha compilado ni ejecutado.** Se escribió en un entorno Linux sin Xcode
-ni el SDK de macOS. Lo comprobado allí: análisis sintáctico de los archivos Swift, validez de los
-`.plist`, referencias internas del proyecto de Xcode, sintaxis de `build.sh` y generación del icono.
-No incluye `.app` ni DMG: los genera el script en tu Mac. Es posible que la primera compilación
-muestre errores.
+Compila en GitHub Actions (macOS 15, Swift 6.1), pasan las 27 pruebas de la lógica y se genera
+un DMG para arm64 con firma local. **Todavía no se ha probado en un MacBook real**: aspecto,
+permisos, integraciones, consumo y memoria están pendientes (lista en `docs/TECNICO.md`).
 
 ## Compilar y generar el DMG
 

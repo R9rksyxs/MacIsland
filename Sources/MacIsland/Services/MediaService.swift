@@ -197,35 +197,7 @@ final class MediaService: ObservableObject {
             remove(source)
             return
         }
-        let script: String
-        switch source {
-        case .spotify, .appleMusic:
-            script = """
-            tell application id "\(source.bundleID)"
-                if player state is stopped then return "stopped"
-                set sep to character id 31
-                set s to "paused"
-                if player state is playing then set s to "playing"
-                set t to current track
-                return s & sep & (name of t) & sep & (artist of t) & sep & (album of t) & sep & ((duration of t) as text) & sep & ((player position) as text)
-            end tell
-            """
-        case .quickTime:
-            script = """
-            tell application id "\(source.bundleID)"
-                if (count of documents) is 0 then return "stopped"
-                set d to front document
-                set sep to character id 31
-                set s to "paused"
-                if playing of d then set s to "playing"
-                return s & sep & (name of d) & sep & "" & sep & "" & sep & ((duration of d) as text) & sep & ((current time of d) as text)
-            end tell
-            """
-        case .browser(let id):
-            script = BrowserMedia.probeScript(bundleID: id)
-        case .external:
-            return
-        }
+        guard let script = MediaScripts.status(source) else { return }
         guard !inFlight.contains(source) else { return }
         inFlight.insert(source)
         let token = generation
@@ -326,8 +298,7 @@ final class MediaService: ObservableObject {
         sessions.pin(info.source)
         publish()
         send(info, script: "playpause", external: "toggle-play-pause", key: 16,
-             javaScript: BrowserMedia.toggleJavaScript,
-             quickTime: "if playing of front document then\npause front document\nelse\nplay front document\nend if")
+             javaScript: BrowserMedia.toggleJavaScript, quickTime: MediaScripts.quickTimeToggle)
     }
 
     func next() { skip(forward: true) }
@@ -350,10 +321,10 @@ final class MediaService: ObservableObject {
         case .external:
             runExternal([command])
         case .spotify, .appleMusic:
-            run("tell application id \"\(info.source.bundleID)\" to \(script)", then: info.source)
+            run(MediaScripts.tell(info.source, script), then: info.source)
         case .quickTime:
-            guard let body = quickTime else { return }
-            run("tell application id \"\(info.source.bundleID)\"\n\(body)\nend tell", then: info.source)
+            guard let full = quickTime else { return }
+            run(full, then: info.source)
         case .browser(let id):
             guard let js = javaScript, let page = info.pageURL,
                   let source = BrowserMedia.controlScript(bundleID: id, pageURL: page, javaScript: js) else {
@@ -386,9 +357,9 @@ final class MediaService: ObservableObject {
         case .external:
             runExternal(["seek", "\(whole)"])
         case .spotify, .appleMusic:
-            run("tell application id \"\(info.source.bundleID)\" to set player position to \(whole)", then: info.source)
+            run(MediaScripts.tell(info.source, "set player position to \(whole)"), then: info.source)
         case .quickTime:
-            run("tell application id \"\(info.source.bundleID)\" to set current time of front document to \(whole)", then: info.source)
+            run(MediaScripts.quickTimeSeek(whole), then: info.source)
         case .browser(let id):
             if let page = info.pageURL,
                let source = BrowserMedia.controlScript(bundleID: id, pageURL: page, javaScript: BrowserMedia.seekJavaScript(target)) {

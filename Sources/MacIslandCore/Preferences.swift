@@ -26,7 +26,8 @@ public struct Preferences: Codable, Equatable {
     public var hoverBehavior = HoverBehavior.expand
 
     // Apariencia
-    public var compactWing: Double = 44
+    /// Ancho a cada lado del notch en compacto. Clave nueva: las versiones anteriores guardaban 44.
+    public var sideWidth: Double = 32
     public var notchWidthAdjustment: Double = 0
     public var expandedWidth: Double = 420
     public var largeWidth: Double = 580
@@ -89,7 +90,7 @@ public struct Preferences: Codable, Equatable {
 
     public func sanitized() -> Preferences {
         var p = self
-        p.compactWing = clamp(p.compactWing, 32, 90)
+        p.sideWidth = clamp(p.sideWidth, 28, 90)
         p.notchWidthAdjustment = clamp(p.notchWidthAdjustment, -12, 12)
         p.expandedWidth = clamp(p.expandedWidth, 360, 520)
         p.largeWidth = clamp(p.largeWidth, 520, 700)

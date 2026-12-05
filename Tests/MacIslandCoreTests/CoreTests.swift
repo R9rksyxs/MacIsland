@@ -247,8 +247,8 @@ final class FormattingAndParsingTests: XCTestCase {
     }
 
     func testPreferencesTolerateMissingAndBadKeys() {
-        let p = Preferences.decode(Data(#"{"compactWing":9999,"theme":"nope","showClock":true}"#.utf8))
-        XCTAssertEqual(p.compactWing, 90)
+        let p = Preferences.decode(Data(#"{"sideWidth":9999,"theme":"nope","showClock":true}"#.utf8))
+        XCTAssertEqual(p.sideWidth, 90)
         XCTAssertEqual(p.theme, .black)
         XCTAssertTrue(p.showClock)
     }

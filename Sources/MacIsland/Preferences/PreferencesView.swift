@@ -136,7 +136,7 @@ private struct AppearancePane: View {
     var body: some View {
         Form {
             Section("Tamaño") {
-                SliderRow(title: "Alas en compacto", value: $store.prefs.compactWing, range: 32...90) { "\(Int($0)) pt" }
+                SliderRow(title: "Ancho lateral en compacto", value: $store.prefs.sideWidth, range: 28...90) { "\(Int($0)) pt" }
                 SliderRow(title: "Ajuste del ancho del notch", value: $store.prefs.notchWidthAdjustment, range: -12...12) {
                     String(format: "%+.0f pt", $0)
                 }

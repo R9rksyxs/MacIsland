@@ -44,8 +44,8 @@ struct CompactView: View {
     @ViewBuilder private var leading: some View {
         switch model.presentation.primary {
         case .media:
-            ArtworkView(image: media.artwork, width: media.nowPlaying?.isVideo == true ? 32 : 21,
-                        height: media.nowPlaying?.isVideo == true ? 19 : 21, video: media.nowPlaying?.isVideo == true)
+            ArtworkView(image: media.artwork, width: media.nowPlaying?.isVideo == true ? 24 : 20,
+                        height: media.nowPlaying?.isVideo == true ? 15 : 20, video: media.nowPlaying?.isVideo == true)
                 .matchedGeometryEffect(id: "artwork", in: namespace)
         case .timer: Image(systemName: "timer").foregroundStyle(.orange)
         case .stopwatch: Image(systemName: "stopwatch").foregroundStyle(.yellow)
@@ -70,7 +70,7 @@ struct CompactView: View {
         case .media:
             if model.presentation.secondary == .timer { countdownText }
             else if model.presentation.secondary == .stopwatch { stopwatchText }
-            else { EqualizerView(playing: media.nowPlaying?.isPlaying ?? false, tint: media.accent).frame(width: 20, height: 14) }
+            else { EqualizerView(playing: media.nowPlaying?.isPlaying ?? false, tint: media.accent).frame(width: 16, height: 13) }
         case .timer: countdownText
         case .stopwatch: stopwatchText
         case .volume: LevelBar(value: volume.muted ? 0 : volume.level).padding(.horizontal, 14)
@@ -87,6 +87,7 @@ struct CompactView: View {
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
             Text(Format.time(timers.countdown.remaining(at: context.date), roundUp: true))
                 .monospacedDigit().foregroundStyle(.orange)
+                .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 2)
         }
     }
 
@@ -94,6 +95,7 @@ struct CompactView: View {
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
             Text(Format.time(timers.stopwatch.elapsed(at: context.date)))
                 .monospacedDigit().foregroundStyle(.yellow)
+                .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 2)
         }
     }
 }

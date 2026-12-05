@@ -49,11 +49,12 @@ public struct IslandLayout: Equatable {
     }
 
     public static func compactWing(_ p: Presentation, prefs: Preferences) -> CGFloat {
-        let base = CGFloat(prefs.compactWing)
+        let base = CGFloat(prefs.sideWidth)
         switch p.primary {
         case nil: return prefs.showClock ? max(base, 52) : 0
-        case .media: return p.secondary == .timer || p.secondary == .stopwatch ? max(base, 64) : base
-        case .timer, .stopwatch: return max(base, 64)
+        // Música y reloj pueden quedarse mucho rato: lo justo para la carátula o "00:00".
+        case .media: return p.secondary == .timer || p.secondary == .stopwatch ? max(base, 44) : base
+        case .timer, .stopwatch: return max(base, 44)
         case .volume, .brightness: return max(base, 90)
         case .clipboard: return max(base, 76)
         case .battery: return max(base, 60)

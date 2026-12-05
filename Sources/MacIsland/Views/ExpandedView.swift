@@ -12,116 +12,86 @@ struct ExpandedView: View {
     @ObservedObject var battery: BatteryService
     @ObservedObject var clipboard: ClipboardService
     @ObservedObject var downloads: DownloadService
+    let namespace: Namespace.ID
 
     var body: some View {
         VStack(spacing: 0) {
             header.frame(height: model.notch.height)
-            card
+            ZStack { card }
                 .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 14)
+                .padding(.top, 6)
+                .padding(.bottom, 10)
                 .frame(maxHeight: .infinity)
+                .animation(.spring(response: 0.38, dampingFraction: 0.85), value: model.presentation)
         }
         .foregroundStyle(.white)
     }
 
+    /// Estado secundario arriba, para que la música siga siendo la página principal.
     private var header: some View {
         HStack(spacing: 0) {
-            TimelineView(.everyMinute) { context in
-                Text(context.date, format: .dateTime.hour().minute()).monospacedDigit()
+            HStack(spacing: 6) {
+                TimelineView(.everyMinute) { context in
+                    Text(context.date, format: .dateTime.hour().minute()).monospacedDigit()
+                }
+                if timers.isCountdownActive {
+                    Button { model.openLarge(.time) } label: {
+                        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                            Text(Format.time(timers.countdown.remaining(at: context.date), roundUp: true))
+                                .monospacedDigit().foregroundStyle(.orange)
+                        }
+                    }
+                    .buttonStyle(PressStyle())
+                }
             }
             .padding(.leading, 16)
             Spacer()
-            if model.store.prefs.batteryEnabled, let r = battery.reading {
-                Label("\(r.percent) %", systemImage: r.symbolName).monospacedDigit().labelStyle(.titleAndIcon)
+            status
+            Button { model.openLarge(.media) } label: {
+                Image(systemName: "chevron.down").frame(width: 22, height: 22).contentShape(Rectangle())
             }
-            Button { model.openLarge(model.largeTab) } label: {
-                Image(systemName: "chevron.down")
-            }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .accessibilityLabel("Ampliar")
-            .padding(.leading, 8)
-            .padding(.trailing, 16)
+            .padding(.leading, 4)
+            .padding(.trailing, 12)
         }
         .font(.system(size: 11, weight: .semibold))
     }
 
-    @ViewBuilder private var card: some View {
+    @ViewBuilder private var status: some View {
         switch model.presentation.primary {
-        case .notification, .criticalAlert:
-            if let note = model.queue.current {
-                HStack {
-                    NotificationRow(note: note)
-                    IconButton(symbol: "xmark", label: "Descartar") { model.dismissNotification() }
-                }
-            }
         case .volume:
-            LevelCard(symbol: volume.symbolName, title: "Volumen", value: volume.muted ? 0 : volume.level) {
-                volume.setLevel($0)
-            }
+            Label("\(Int(((volume.muted ? 0 : volume.level) * 100).rounded())) %", systemImage: volume.symbolName).monospacedDigit()
         case .brightness:
-            LevelCard(symbol: "sun.max.fill", title: "Brillo", value: brightness.level) { brightness.setLevel($0) }
+            Label("\(Int((brightness.level * 100).rounded())) %", systemImage: "sun.max.fill").monospacedDigit()
         case .clipboard:
-            ClipboardCard(clipboard: clipboard)
-        case .timer, .stopwatch:
-            TimerCard(timers: timers)
+            Label("Copiado", systemImage: clipboard.latest?.symbol ?? "doc.on.clipboard")
         case .download:
-            if let item = downloads.items.first(where: { $0.isActive }) {
-                DownloadRow(item: item, downloads: downloads)
-            }
+            Label(downloads.overallProgress.map { "\(Int($0 * 100)) %" } ?? "…", systemImage: "arrow.down.circle.fill")
         default:
-            if model.store.prefs.mediaEnabled, let info = media.nowPlaying {
-                MediaCard(media: media, info: info)
-            } else if timers.isCountdownActive || timers.stopwatch.isActive {
-                TimerCard(timers: timers)
-            } else {
-                OverviewCard(model: model)
+            if model.store.prefs.batteryEnabled, let r = battery.reading {
+                Label("\(r.percent) %", systemImage: r.symbolName).monospacedDigit()
             }
         }
     }
-}
 
-struct MediaCard: View {
-    @ObservedObject var media: MediaService
-    let info: NowPlaying
-    var artSize: CGFloat = 52
-
-    var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 12) {
-                ArtworkView(image: media.artwork, size: artSize)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(info.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Text(info.artist).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
-                    Text(appName(for: info.source.bundleID)).font(.system(size: 10)).foregroundStyle(.tertiary)
-                }
-                Spacer(minLength: 4)
-                MediaControls(media: media, playing: info.isPlaying)
+    @ViewBuilder private var card: some View {
+        if model.presentation.primary == .notification || model.presentation.primary == .criticalAlert,
+           let note = model.queue.current {
+            HStack {
+                NotificationRow(note: note)
+                IconButton(symbol: "xmark", label: "Descartar") { model.dismissNotification() }
             }
-            TimelineView(.periodic(from: .now, by: info.isPlaying ? 0.5 : 60)) { context in
-                let position = info.position(at: context.date)
-                HStack(spacing: 8) {
-                    Text(Format.time(position))
-                    LevelBar(value: info.duration > 0 ? position / info.duration : 0,
-                             onChange: info.duration > 0 ? { media.seek(to: $0 * info.duration) } : nil)
-                    Text(info.duration > 0 ? "-" + Format.time(info.duration - position) : "--:--")
-                }
-                .font(.system(size: 10, weight: .medium)).monospacedDigit().foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-struct MediaControls: View {
-    @ObservedObject var media: MediaService
-    var playing: Bool
-
-    var body: some View {
-        HStack(spacing: 6) {
-            IconButton(symbol: "backward.fill", label: "Anterior") { media.previous() }
-            IconButton(symbol: playing ? "pause.fill" : "play.fill", label: playing ? "Pausar" : "Reproducir",
-                       size: 16, prominent: true) { media.togglePlayPause() }
-            IconButton(symbol: "forward.fill", label: "Siguiente") { media.next() }
+            .transition(.opacity.combined(with: .offset(y: -10)))
+        } else if model.store.prefs.mediaEnabled, let info = media.nowPlaying {
+            MediaHero(media: media, info: info, namespace: namespace)
+                .transition(.opacity)
+        } else if timers.isCountdownActive || timers.stopwatch.isActive {
+            TimerCard(timers: timers)
+        } else if model.store.prefs.mediaEnabled {
+            MediaEmptyView(model: model, media: media)
+        } else {
+            OverviewCard(model: model)
         }
     }
 }

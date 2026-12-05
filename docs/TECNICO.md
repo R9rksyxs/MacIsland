@@ -49,7 +49,9 @@ Core Animation. AVFoundation no se usa: no da acceso a lo que reproducen otras a
 | Función | Implementación | Límite |
 |---|---|---|
 | Música y Spotify | Notificaciones distribuidas + AppleScript | Mecanismos de cada app, no una API de sistema; una actualización puede cambiarlos |
-| Navegadores y otras apps | Opcional: `media-control`; si no, teclas multimedia | No hay API pública para leer el "En reproducción" ajeno |
+| QuickTime Player | AppleScript cada 2 s mientras está abierto | Solo el documento en primer plano |
+| Vídeo en Safari, Chrome, Brave, Edge | Opcional: AppleScript + JavaScript fijo sobre `<video>`/`<audio>` | El usuario debe permitirlo en el navegador; no ve reproductores dentro de iframes |
+| Otras apps | Opcional: `media-control`; si no, teclas multimedia | No hay API pública para leer el "En reproducción" ajeno |
 | Portadas | Spotify: URL; Música: AppleScript | Pueden faltar en contenido en streaming |
 | Notificaciones | Propias, Calendario y `macisland://notify` | **No se pueden leer las de otras apps** |
 | Llamadas | No implementado | No hay API pública para detectarlas |
@@ -83,7 +85,7 @@ La app tampoco está preparada para el sandbox.
 
 Diseño pensado para bajo consumo (**sin medir todavía**): eventos en vez de sondeo para volumen,
 batería y reproducción; un temporizador de un disparo que solo existe si hay algo pendiente.
-Sondeos: portapapeles (0,7 s), brillo (0,4 s, si se activa), calendario (30 s, si se activa) y
+Sondeos: QuickTime y navegadores (2 s, solo si están abiertos), portapapeles (0,7 s), brillo (0,4 s, si se activa), calendario (30 s, si se activa) y
 puntero (0,2 s, solo mientras está sobre la isla).
 
 ## 7. Pruebas pendientes en el MacBook Air M3

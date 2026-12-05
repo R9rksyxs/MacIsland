@@ -5,7 +5,7 @@ Requisitos: Apple Silicon y macOS 14 o posterior.
 
 ## Estado
 
-Compila en GitHub Actions (macOS 15, Swift 6.1), pasan las 27 pruebas de la lógica y se genera
+Compila en GitHub Actions (macOS 15, Swift 6.1), pasan las pruebas de la lógica y se genera
 un DMG para arm64 con firma local. **Todavía no se ha probado en un MacBook real**: aspecto,
 permisos, integraciones, consumo y memoria están pendientes (lista en `docs/TECNICO.md`).
 
@@ -39,7 +39,7 @@ Ese DMG no está notarizado, así que macOS lo bloqueará la primera vez: ve a
 
 | Acción | Resultado |
 |---|---|
-| Pasar el cursor por el notch | Se expande (configurable) |
+| Pasar el cursor por el notch | Se abre el reproductor de música y vídeo (configurable) |
 | Clic | Expandida; otro clic, vista ampliada |
 | Clic fuera o apartar el cursor | Vuelve a compacta |
 | Icono de cápsula en la barra de menús | Temporizadores, preferencias, salir |
@@ -51,6 +51,18 @@ Enviar avisos desde Terminal o Atajos:
 open "macisland://notify?app=Script&title=Copia%20terminada&message=Todo%20correcto"
 open "macisland://timer?minutes=10"
 ```
+
+## Vídeos del navegador
+
+Actívalos en Preferencias → Funcionalidades y permite JavaScript en el navegador:
+
+- **Safari:** Ajustes → Avanzado → mostrar funciones para desarrolladores; en Desarrollador, activa
+  «Permitir JavaScript desde eventos de Apple».
+- **Chrome, Brave, Edge:** Ver → Opciones para desarrolladores → Permitir JavaScript desde eventos de Apple.
+
+Se revisan las pestañas de sitios de vídeo conocidos y la pestaña activa, cada 2 s mientras el
+navegador está abierto. Ese ajuste permite a cualquier app con permiso de Automatización ejecutar
+código en tus pestañas: actívalo solo si te compensa.
 
 ## Permisos
 

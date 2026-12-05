@@ -1,19 +1,29 @@
 import Foundation
 
-public enum MediaSource: Equatable, Sendable {
-    case spotify, appleMusic
+public enum MediaSource: Hashable, Sendable {
+    case spotify, appleMusic, quickTime
+    case browser(bundleID: String)
     case external(bundleID: String)
 
     public var bundleID: String {
         switch self {
         case .spotify: return "com.spotify.client"
         case .appleMusic: return "com.apple.Music"
-        case .external(let id): return id
+        case .quickTime: return "com.apple.QuickTimePlayerX"
+        case .browser(let id), .external(let id): return id
+        }
+    }
+
+    /// Las demás fuentes no tienen "canción siguiente": se salta en el tiempo.
+    public var supportsTrackSkipping: Bool {
+        switch self {
+        case .spotify, .appleMusic, .external: return true
+        case .quickTime, .browser: return false
         }
     }
 }
 
-public struct NowPlaying: Equatable {
+public struct NowPlaying: Equatable, Sendable {
     public var source: MediaSource
     public var title: String
     public var artist: String
@@ -22,9 +32,13 @@ public struct NowPlaying: Equatable {
     public var anchorPosition: TimeInterval
     public var anchorDate: Date
     public var isPlaying: Bool
+    public var isVideo: Bool
+    /// Pestaña de origen, para dirigir los controles (solo navegadores).
+    public var pageURL: String?
 
     public init(source: MediaSource, title: String, artist: String, album: String,
-                duration: TimeInterval, position: TimeInterval, date: Date, isPlaying: Bool) {
+                duration: TimeInterval, position: TimeInterval, date: Date, isPlaying: Bool,
+                isVideo: Bool = false, pageURL: String? = nil) {
         self.source = source
         self.title = title
         self.artist = artist
@@ -33,6 +47,8 @@ public struct NowPlaying: Equatable {
         self.anchorPosition = max(0, position)
         self.anchorDate = date
         self.isPlaying = isPlaying
+        self.isVideo = isVideo
+        self.pageURL = pageURL
     }
 
     /// Posición extrapolada, sin consultar de nuevo al reproductor.
@@ -41,7 +57,63 @@ public struct NowPlaying: Equatable {
         return duration > 0 ? min(p, duration) : p
     }
 
-    public var trackKey: String { "\(source.bundleID)|\(title)|\(artist)|\(album)" }
+    public var trackKey: String { "\(source.bundleID)|\(title)|\(artist)|\(album)|\(pageURL ?? "")" }
+}
+
+/// Varias fuentes a la vez: gana la que empezó a sonar más tarde, salvo elección del usuario.
+public struct MediaSessions {
+    public private(set) var pinned: MediaSource?
+    private var entries: [MediaSource: NowPlaying] = [:]
+    private var startedAt: [MediaSource: Date] = [:]
+
+    public init() {}
+
+    public func session(_ source: MediaSource) -> NowPlaying? { entries[source] }
+
+    public var sources: [MediaSource] { entries.keys.sorted { $0.bundleID < $1.bundleID } }
+
+    public var current: NowPlaying? {
+        if let p = pinned, let info = entries[p] { return info }
+        return entries.values.max { a, b in
+            if a.isPlaying != b.isPlaying { return !a.isPlaying }
+            let l = startedAt[a.source] ?? .distantPast
+            let r = startedAt[b.source] ?? .distantPast
+            if l != r { return l < r }
+            return a.source.bundleID > b.source.bundleID
+        }
+    }
+
+    public mutating func update(_ info: NowPlaying, now: Date) {
+        var next = info
+        let old = entries[info.source]
+        // Pequeñas diferencias entre lecturas harían "temblar" la barra: se conserva el ancla.
+        if let previous = old, previous.trackKey == info.trackKey, previous.isPlaying == info.isPlaying,
+           abs(previous.position(at: now) - info.position(at: now)) < 1.2 {
+            next.anchorPosition = previous.anchorPosition
+            next.anchorDate = previous.anchorDate
+        }
+        if info.isPlaying && (old == nil || old?.isPlaying == false) {
+            startedAt[info.source] = now
+            if pinned != info.source { pinned = nil }
+        }
+        entries[info.source] = next
+    }
+
+    public mutating func remove(_ source: MediaSource) {
+        entries[source] = nil
+        startedAt[source] = nil
+        if pinned == source { pinned = nil }
+    }
+
+    public mutating func removeAll() {
+        entries = [:]
+        startedAt = [:]
+        pinned = nil
+    }
+
+    public mutating func pin(_ source: MediaSource) {
+        if entries[source] != nil { pinned = source }
+    }
 }
 
 public enum MediaParsing {
@@ -63,7 +135,7 @@ public enum MediaParsing {
         if source == .spotify { duration /= 1000 }   // Spotify informa en milisegundos
         return NowPlaying(source: source, title: parts[1], artist: parts[2], album: parts[3],
                           duration: duration, position: number(parts[5]),
-                          date: now, isPlaying: parts[0] == "playing")
+                          date: now, isPlaying: parts[0] == "playing", isVideo: source == .quickTime)
     }
 
     /// Línea JSON de `media-control stream --micros --no-diff`.

@@ -32,7 +32,8 @@ final class IslandModel: ObservableObject {
     let alerts = AlertService()
 
     @Published private(set) var machine = IslandStateMachine()
-    @Published private(set) var queue = IslandQueue()
+    /// Se notifica a mano: el reloj interno de la cola no debe redibujar la interfaz.
+    private(set) var queue = IslandQueue()
     @Published private(set) var presentation = Presentation(primary: nil, secondary: nil)
     @Published var notch = NotchGeometry(hasPhysicalNotch: false, width: 180, height: 32, centerX: 0, topY: 0)
     @Published var largeTab = LargeTab.media
@@ -111,35 +112,60 @@ final class IslandModel: ObservableObject {
     private func apply(_ p: Preferences) {
         let on = p.enabled
         queue.duration = p.notificationDuration
-        media.configure(enabled: on && p.mediaEnabled, useExternalTool: p.externalNowPlaying)
+        media.configure(enabled: on && p.mediaEnabled, useExternalTool: p.externalNowPlaying, browsers: p.browserVideo)
         on && p.volumeEnabled ? volume.start() : volume.stop()
         on && p.brightnessEnabled ? brightness.start() : brightness.stop()
         on && p.batteryEnabled ? battery.start() : battery.stop()
         clipboard.configure(enabled: on && p.clipboardEnabled, preview: p.clipboardPreview, history: p.clipboardHistory)
         downloads.configure(watchPublished: on && p.downloadsEnabled && p.watchPublishedDownloads)
         alerts.configure(calendar: on && p.notificationsEnabled && p.calendarAlerts)
-        if !p.notificationsEnabled { queue.clear() }
+        if !p.notificationsEnabled { changeQueue { $0.clear() } }
         if !p.timerEnabled { timers.cancel() }
         if !p.stopwatchEnabled { timers.resetStopwatch() }
-        if !on { machine.handle(.close, now: Date(), config: interaction) }
+        if !on { advance(.close) }
+        objectWillChange.send()          // las preferencias afectan a la disposición
         refresh()
     }
 
     // MARK: - Intenciones
 
+    @discardableResult
+    private func advance(_ event: IslandEvent, now: Date = Date()) -> Bool {
+        var next = machine
+        let playPause = next.handle(event, now: now, config: interaction)
+        guard next != machine else { return playPause }
+        let before = machine.state
+        machine = next
+        if next.state == .large && before != .large && event != .openLarge { largeTab = .media }
+        if before == .compact && next.state != .compact {
+            largeTab = event == .openLarge ? largeTab : .media
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+        return playPause
+    }
+
+    private func changeQueue(_ change: (inout IslandQueue) -> Void) {
+        var next = queue
+        change(&next)
+        if next.current != queue.current || next.pending != queue.pending || next.history != queue.history {
+            objectWillChange.send()
+        }
+        queue = next
+    }
+
     func pointer(inside: Bool) {
         guard inside != machine.pointerInside else { return }
-        machine.handle(inside ? .pointerEntered : .pointerExited, now: Date(), config: interaction)
+        advance(inside ? .pointerEntered : .pointerExited)
         refresh()
     }
 
     func click() {
-        if machine.handle(.click, now: Date(), config: interaction) { media.togglePlayPause() }
+        if advance(.click) { media.togglePlayPause() }
         refresh()
     }
 
     func send(_ event: IslandEvent) {
-        machine.handle(event, now: Date(), config: interaction)
+        advance(event)
         refresh()
     }
 
@@ -149,12 +175,12 @@ final class IslandModel: ObservableObject {
     }
 
     func dismissNotification() {
-        queue.dismissCurrent()
+        changeQueue { $0.dismissCurrent() }
         refresh()
     }
 
     func clearActivity() {
-        queue.clear()
+        changeQueue { $0.clear() }
         clipboard.clearHistory()
         refresh()
     }
@@ -162,8 +188,8 @@ final class IslandModel: ObservableObject {
     /// Los avisos propios de MacIsland (temporizador, descargas) se muestran aunque venga de dentro.
     func post(_ note: IslandNotification) {
         guard store.prefs.enabled, store.prefs.notificationsEnabled || note.isCritical else { return }
-        queue.duration = store.prefs.notificationDuration
-        queue.push(note)
+        let duration = store.prefs.notificationDuration
+        changeQueue { $0.duration = duration; $0.push(note) }
         refresh()
     }
 
@@ -192,9 +218,11 @@ final class IslandModel: ObservableObject {
 
     func refresh() {
         let now = Date()
-        queue.elapse(now.timeIntervalSince(lastRefresh), visible: notificationWasVisible)
+        let elapsed = now.timeIntervalSince(lastRefresh)
+        let visible = notificationWasVisible
+        changeQueue { $0.elapse(elapsed, visible: visible) }
         lastRefresh = now
-        machine.handle(.tick, now: now, config: interaction)
+        advance(.tick, now: now)
         timers.update(now: now)
 
         let p = store.prefs

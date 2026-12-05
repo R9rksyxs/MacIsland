@@ -38,6 +38,7 @@ public struct Preferences: Codable, Equatable {
 
     // Funcionalidades
     public var mediaEnabled = true
+    public var browserVideo = false          // requiere permitir JavaScript en el navegador
     public var notificationsEnabled = true
     public var timerEnabled = true
     public var stopwatchEnabled = true
@@ -56,7 +57,7 @@ public struct Preferences: Codable, Equatable {
 
     // Comportamiento
     public var collapseDelay: Double = 1.0
-    public var hoverDelay: Double = 0.2
+    public var hoverDelay: Double = 0.12
     public var notificationDuration: Double = 5
     public var hudDuration: Double = 1.6
     public var priorityOrder = PriorityCategory.allCases

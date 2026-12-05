@@ -37,35 +37,51 @@ struct IconButton: View {
 
 struct ArtworkView: View {
     let image: NSImage?
-    let size: CGFloat
+    let width: CGFloat
+    let height: CGFloat
+    var accent: Color = .white
+    var video = false
+    var glow = false
 
     var body: some View {
-        Group {
+        let radius = min(width, height) * (video ? 0.16 : 0.22)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        ZStack {
             if let image = image {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                    .frame(width: width, height: height)
+                    .id(ObjectIdentifier(image))
+                    .transition(.opacity)
             } else {
-                ZStack {
-                    Color.white.opacity(0.12)
-                    Image(systemName: "music.note").font(.system(size: size * 0.45)).foregroundStyle(.secondary)
-                }
+                LinearGradient(colors: [Color(white: 0.22), Color(white: 0.1)], startPoint: .top, endPoint: .bottom)
+                Image(systemName: video ? "play.rectangle.fill" : "music.note")
+                    .font(.system(size: min(width, height) * 0.4)).foregroundStyle(Color.white.opacity(0.45))
             }
         }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+        .frame(width: width, height: height)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+        .shadow(color: glow && image != nil ? accent.opacity(0.4) : .clear, radius: glow ? 14 : 0, y: 3)
+        .animation(.easeInOut(duration: 0.35), value: image)
     }
 }
 
 /// Barras animadas con Core Animation: el trabajo lo hace el servidor de render, sin CPU de la app.
 struct EqualizerView: NSViewRepresentable {
     var playing: Bool
+    var tint: NSColor = .white
 
     func makeNSView(context: Context) -> EqualizerNSView { EqualizerNSView() }
-    func updateNSView(_ view: EqualizerNSView, context: Context) { view.playing = playing }
+    func updateNSView(_ view: EqualizerNSView, context: Context) {
+        view.tint = tint
+        view.playing = playing
+    }
 }
 
 final class EqualizerNSView: NSView {
     private let bars: [CALayer] = (0..<4).map { _ in CALayer() }
     var playing = false { didSet { if oldValue != playing { animate() } } }
+    var tint = NSColor.white { didSet { for bar in bars { bar.backgroundColor = tint.cgColor } } }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)

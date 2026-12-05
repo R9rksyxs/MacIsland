@@ -125,11 +125,12 @@ final class IslandWindowController {
 
     private func installMonitors() {
         let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp]
+        // Los monitores llegan en el hilo principal: se responde en el mismo fotograma.
         if let m = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in
-            Task { @MainActor in self?.trackPointer() }
+            MainActor.assumeIsolated { self?.trackPointer() }
         }) { monitors.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: moves, handler: { [weak self] event in
-            Task { @MainActor in self?.trackPointer() }
+            MainActor.assumeIsolated { self?.trackPointer() }
             return event
         }) { monitors.append(m) }
         if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in

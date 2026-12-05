@@ -14,7 +14,7 @@ public struct IslandLayout: Equatable {
         switch state {
         case .expanded:
             let width = max(CGFloat(prefs.expandedWidth), notch.width + 140)
-            return IslandLayout(size: CGSize(width: width, height: notch.height + 136),
+            return IslandLayout(size: CGSize(width: width, height: notch.height + 158),
                                 topRadius: 12, bottomRadius: CGFloat(prefs.cornerRadius), visible: true)
         case .large:
             let width = max(CGFloat(prefs.largeWidth), notch.width + 300)

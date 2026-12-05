@@ -261,3 +261,65 @@ final class FormattingAndParsingTests: XCTestCase {
         XCTAssertNil(BatteryEvent.between(nil, b))
     }
 }
+
+final class MediaSessionTests: XCTestCase {
+    private func info(_ source: MediaSource, playing: Bool, position: TimeInterval = 10, date: Date = t0) -> NowPlaying {
+        NowPlaying(source: source, title: "T", artist: "A", album: "", duration: 200,
+                   position: position, date: date, isPlaying: playing)
+    }
+
+    func testLatestStartedSourceWins() {
+        var s = MediaSessions()
+        s.update(info(.spotify, playing: true), now: t0)
+        s.update(info(.browser(bundleID: "com.apple.Safari"), playing: true), now: t0.addingTimeInterval(5))
+        XCTAssertEqual(s.current?.source, .browser(bundleID: "com.apple.Safari"))
+        s.update(info(.browser(bundleID: "com.apple.Safari"), playing: false), now: t0.addingTimeInterval(9))
+        XCTAssertEqual(s.current?.source, .spotify)
+    }
+
+    func testPinIsHonouredUntilAnotherSourceStarts() {
+        var s = MediaSessions()
+        s.update(info(.spotify, playing: false), now: t0)
+        s.update(info(.appleMusic, playing: true), now: t0)
+        s.pin(.spotify)
+        XCTAssertEqual(s.current?.source, .spotify)
+        s.update(info(.quickTime, playing: true), now: t0.addingTimeInterval(1))
+        XCTAssertEqual(s.current?.source, .quickTime)
+    }
+
+    func testSmallDriftKeepsAnchorAndJumpsAreApplied() {
+        var s = MediaSessions()
+        s.update(info(.spotify, playing: true), now: t0)
+        s.update(info(.spotify, playing: true, position: 12.4, date: t0.addingTimeInterval(2)),
+                 now: t0.addingTimeInterval(2))
+        XCTAssertEqual(s.current?.anchorDate, t0)
+        s.update(info(.spotify, playing: true, position: 90, date: t0.addingTimeInterval(3)),
+                 now: t0.addingTimeInterval(3))
+        XCTAssertEqual(s.current?.anchorPosition, 90)
+    }
+}
+
+final class BrowserMediaTests: XCTestCase {
+    func testJavaScriptCanBeEmbeddedInAppleScript() {
+        for js in [BrowserMedia.probeJavaScript, BrowserMedia.toggleJavaScript, BrowserMedia.seekJavaScript(.infinity)] {
+            XCTAssertFalse(js.contains("\""))
+            XCTAssertFalse(js.contains("\\"))
+        }
+    }
+
+    func testHostileURLCannotEscapeTheLiteral() {
+        XCTAssertEqual(BrowserMedia.literal(#"a"b\c"#), #""a\"b\\c""#)
+        XCTAssertNil(BrowserMedia.literal("a\nb"))
+        XCTAssertNil(BrowserMedia.controlScript(bundleID: "com.evil", pageURL: "https://a", javaScript: ""))
+    }
+
+    func testParsingPrefersPlayingTabAndBuildsThumbnail() {
+        let paused = "https://vimeo.com/1\u{1F}{\"title\":\"Uno\",\"playing\":false}\u{1E}"
+        let playing = "https://www.youtube.com/watch?v=abc_123\u{1F}{\"title\":\"Dos\",\"playing\":true,\"video\":true,\"duration\":60,\"position\":5,\"art\":\"\"}\u{1E}\n"
+        let result = BrowserMedia.parse(paused + playing, bundleID: BrowserMedia.safari, now: t0)
+        XCTAssertEqual(result?.info.title, "Dos")
+        XCTAssertEqual(result?.info.isVideo, true)
+        XCTAssertEqual(result?.artworkURL?.absoluteString, "https://i.ytimg.com/vi/abc_123/hqdefault.jpg")
+        XCTAssertNil(BrowserMedia.youTubeThumbnail("https://youtube.com.evil.net/watch?v=a"))
+    }
+}

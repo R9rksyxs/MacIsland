@@ -12,9 +12,13 @@ struct CompactView: View {
     @ObservedObject var battery: BatteryService
     @ObservedObject var clipboard: ClipboardService
     @ObservedObject var downloads: DownloadService
+    let namespace: Namespace.ID
 
     var body: some View {
-        let layout = model.layout
+        // Siempre la disposición compacta, aunque la isla ya esté creciendo.
+        let layout = IslandLayout.compute(state: .compact, presentation: model.presentation, notch: model.notch,
+                                          prefs: model.store.prefs,
+                                          hovering: model.machine.pointerInside && model.state == .compact)
         let wing = max(0, (layout.size.width - model.notch.width) / 2)
         VStack(spacing: 0) {
             HStack(spacing: 0) {
@@ -40,7 +44,10 @@ struct CompactView: View {
 
     @ViewBuilder private var leading: some View {
         switch model.presentation.primary {
-        case .media: ArtworkView(image: media.artwork, size: 20)
+        case .media:
+            ArtworkView(image: media.artwork, width: media.nowPlaying?.isVideo == true ? 32 : 21,
+                        height: media.nowPlaying?.isVideo == true ? 19 : 21, video: media.nowPlaying?.isVideo == true)
+                .matchedGeometryEffect(id: "artwork", in: namespace)
         case .timer: Image(systemName: "timer").foregroundStyle(.orange)
         case .stopwatch: Image(systemName: "stopwatch").foregroundStyle(.yellow)
         case .volume: Image(systemName: volume.symbolName)
@@ -65,7 +72,7 @@ struct CompactView: View {
         case .media:
             if model.presentation.secondary == .timer { countdownText }
             else if model.presentation.secondary == .stopwatch { stopwatchText }
-            else { EqualizerView(playing: media.nowPlaying?.isPlaying ?? false).frame(width: 20, height: 14) }
+            else { EqualizerView(playing: media.nowPlaying?.isPlaying ?? false, tint: media.accent).frame(width: 20, height: 14) }
         case .timer: countdownText
         case .stopwatch: stopwatchText
         case .volume: LevelBar(value: volume.muted ? 0 : volume.level).padding(.horizontal, 14)

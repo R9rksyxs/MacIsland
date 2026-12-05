@@ -13,7 +13,9 @@ struct LargeView: View {
     @ObservedObject var battery: BatteryService
     @ObservedObject var clipboard: ClipboardService
     @ObservedObject var downloads: DownloadService
+    let namespace: Namespace.ID
     @State var minutes = 10
+    @Namespace var tabSpace
 
     private var prefs: Preferences { model.store.prefs }
 
@@ -34,18 +36,22 @@ struct LargeView: View {
     var body: some View {
         VStack(spacing: 0) {
             header.frame(height: model.notch.height)
-            Group {
-                switch selected {
-                case .media: mediaTab
-                case .time: timeTab
-                case .activity: activityTab
-                case .downloads: downloadsTab
-                case .system: systemTab
+            ZStack(alignment: .top) {
+                Group {
+                    switch selected {
+                    case .media: mediaTab
+                    case .time: timeTab
+                    case .activity: activityTab
+                    case .downloads: downloadsTab
+                    case .system: systemTab
+                    }
                 }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .id(selected)
+                .transition(.opacity.combined(with: .offset(y: 10)))
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .foregroundStyle(.white)
         .font(.system(size: 12))
@@ -54,13 +60,19 @@ struct LargeView: View {
     private var header: some View {
         HStack(spacing: 2) {
             ForEach(tabs) { tab in
-                Button { model.largeTab = tab } label: {
+                Button { withAnimation(.spring(response: 0.36, dampingFraction: 0.8)) { model.largeTab = tab } } label: {
                     Image(systemName: tab.symbol)
-                        .frame(width: 26, height: 22)
-                        .background(Capsule().fill(Color.white.opacity(selected == tab ? 0.18 : 0)))
+                        .frame(width: 28, height: 22)
+                        .foregroundStyle(Color.white.opacity(selected == tab ? 1 : 0.5))
+                        .background {
+                            if selected == tab {
+                                Capsule().fill(Color.white.opacity(0.17))
+                                    .matchedGeometryEffect(id: "tab", in: tabSpace)
+                            }
+                        }
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .accessibilityLabel(tab.rawValue)
             }
             Spacer()
@@ -82,22 +94,11 @@ struct LargeView: View {
     // MARK: - Pestañas
 
     @ViewBuilder private var mediaTab: some View {
-        VStack(spacing: 14) {
-            if let info = media.nowPlaying {
-                MediaCard(media: media, info: info, artSize: 110)
-                if !info.album.isEmpty { Text(info.album).foregroundStyle(.secondary).lineLimit(1) }
-            } else {
-                Text("Nada en reproducción en Música o Spotify")
-                    .font(.system(size: 14, weight: .semibold))
-                Text("Para el navegador u otras apps puedes enviar las teclas multimedia (requiere Accesibilidad).")
-                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                MediaControls(media: media, playing: false)
-            }
-            if let error = media.lastError {
-                Text(error).font(.system(size: 11)).foregroundStyle(.orange).lineLimit(2)
-            }
+        if let info = media.nowPlaying {
+            MediaStage(media: media, volume: volume, info: info, showVolume: prefs.volumeEnabled, namespace: namespace)
+        } else {
+            MediaEmptyView(model: model, media: media, large: true)
         }
-        .frame(maxWidth: .infinity)
     }
 
     private var timeTab: some View {

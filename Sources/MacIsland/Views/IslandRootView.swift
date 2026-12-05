@@ -34,14 +34,44 @@ struct NotchShape: Shape {
     }
 }
 
+/// Entrada y salida del contenido: desenfoque, fundido y una ligera escala desde el notch.
+struct BlurFade: ViewModifier {
+    var hidden: Bool
+    func body(content: Content) -> some View {
+        content
+            .blur(radius: hidden ? 9 : 0)
+            .opacity(hidden ? 0 : 1)
+            .scaleEffect(hidden ? 0.9 : 1, anchor: .top)
+    }
+}
+
+extension AnyTransition {
+    static var island: AnyTransition {
+        let fade = AnyTransition.modifier(active: BlurFade(hidden: true), identity: BlurFade(hidden: false))
+        return .asymmetric(insertion: fade.animation(.spring(response: 0.42, dampingFraction: 0.84).delay(0.04)),
+                           removal: fade.animation(.easeOut(duration: 0.16)))
+    }
+}
+
 struct IslandRootView: View {
     @ObservedObject var model: IslandModel
     @ObservedObject var store: SettingsStore
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Namespace var namespace
 
+    /// Al abrir hay un rebote contenido; al cerrar, la isla se recoge sin oscilar.
     private var spring: Animation {
-        reduceMotion ? .easeInOut(duration: 0.15)
-                     : .spring(response: 0.42 / store.prefs.animationSpeed, dampingFraction: 0.76)
+        if reduceMotion { return .easeInOut(duration: 0.15) }
+        let speed = store.prefs.animationSpeed
+        return model.state == .compact
+            ? .spring(response: 0.38 / speed, dampingFraction: 0.88, blendDuration: 0.12)
+            : .spring(response: 0.46 / speed, dampingFraction: 0.75, blendDuration: 0.12)
+    }
+
+    private func contentSize(_ state: IslandState) -> CGSize {
+        IslandLayout.compute(state: state, presentation: model.presentation, notch: model.notch,
+                             prefs: store.prefs,
+                             hovering: model.machine.pointerInside && state == .compact).size
     }
 
     var body: some View {
@@ -60,7 +90,6 @@ struct IslandRootView: View {
         return ZStack(alignment: .top) {
             background
             content
-                .frame(width: layout.size.width, height: layout.size.height, alignment: .top)
         }
         .frame(width: layout.size.width + layout.topRadius * 2, height: layout.size.height, alignment: .top)
         .clipShape(shape)
@@ -97,23 +126,28 @@ struct IslandRootView: View {
         }
     }
 
+    /// Cada contenido se maqueta con su tamaño final: el texto no se recoloca mientras la isla crece.
     @ViewBuilder private var content: some View {
+        let transition: AnyTransition = reduceMotion ? .opacity : .island
         switch model.state {
         case .compact:
             CompactView(model: model, media: model.media, timers: model.timers, volume: model.volume,
                         brightness: model.brightness, battery: model.battery,
-                        clipboard: model.clipboard, downloads: model.downloads)
-                .transition(.opacity)
+                        clipboard: model.clipboard, downloads: model.downloads, namespace: namespace)
+                .frame(width: contentSize(.compact).width, height: contentSize(.compact).height, alignment: .top)
+                .transition(transition)
         case .expanded:
             ExpandedView(model: model, media: model.media, timers: model.timers, volume: model.volume,
                          brightness: model.brightness, battery: model.battery,
-                         clipboard: model.clipboard, downloads: model.downloads)
-                .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
+                         clipboard: model.clipboard, downloads: model.downloads, namespace: namespace)
+                .frame(width: contentSize(.expanded).width, height: contentSize(.expanded).height, alignment: .top)
+                .transition(transition)
         case .large:
             LargeView(model: model, media: model.media, timers: model.timers, volume: model.volume,
                       brightness: model.brightness, battery: model.battery,
-                      clipboard: model.clipboard, downloads: model.downloads)
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                      clipboard: model.clipboard, downloads: model.downloads, namespace: namespace)
+                .frame(width: contentSize(.large).width, height: contentSize(.large).height, alignment: .top)
+                .transition(transition)
         }
     }
 }

@@ -110,8 +110,11 @@ private struct FeaturesPane: View {
 
     var body: some View {
         Form {
-            Section("Multimedia") {
-                Toggle("Multimedia (Música y Spotify)", isOn: $store.prefs.mediaEnabled)
+            Section("Música y vídeo") {
+                Toggle("Música, Spotify y QuickTime", isOn: $store.prefs.mediaEnabled)
+                Toggle("Vídeos del navegador (YouTube y otros)", isOn: $store.prefs.browserVideo)
+                    .disabled(!store.prefs.mediaEnabled)
+                note("Safari: Ajustes → Avanzado → mostrar funciones para desarrolladores; después, en Desarrollador, activa «Permitir JavaScript desde eventos de Apple». Chrome, Brave y Edge: menú Ver → Opciones para desarrolladores → Permitir JavaScript desde eventos de Apple. Ese ajuste permite a las apps con permiso de Automatización ejecutar código en tus pestañas.")
                 Toggle("Cualquier app, incluidos navegadores (experimental)", isOn: $store.prefs.externalNowPlaying)
                     .disabled(!store.prefs.mediaEnabled)
                 note(MediaService.externalTool == nil

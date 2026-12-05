@@ -5,24 +5,34 @@ import Combine
 import MacIslandCore
 #endif
 
-/// Reproducción actual.
-/// - Música y Spotify: notificaciones distribuidas + AppleScript (permiso de Automatización).
-/// - Otras apps: opcionalmente `media-control` (herramienta externa que usa MediaRemote, privado).
+/// Música y vídeo de varias fuentes.
+/// - Música y Spotify: notificaciones distribuidas + AppleScript.
+/// - QuickTime y navegadores (opcional): AppleScript, consultados solo mientras están abiertos.
+/// - Cualquier app: opcionalmente `media-control` (herramienta externa que usa MediaRemote, privado).
 /// - Sin datos: teclas multimedia simuladas (permiso de Accesibilidad).
 @MainActor
 final class MediaService: ObservableObject {
     @Published private(set) var nowPlaying: NowPlaying?
     @Published private(set) var artwork: NSImage?
+    @Published private(set) var accent: NSColor = .white
+    @Published private(set) var sources: [MediaSource] = []
     @Published private(set) var lastError: String?
     var onChange: () -> Void = {}
 
+    private struct Art { var key: String; var image: NSImage?; var accent: NSColor }
+
+    private var sessions = MediaSessions()
+    private var artCache: [MediaSource: Art] = [:]
     private var observers: [NSObjectProtocol] = []
-    private var quitObserver: NSObjectProtocol?
-    private var enabled = false
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var pollTimer: Timer?
+    private var inFlight: Set<MediaSource> = []
+    private var problems: [MediaSource: String] = [:]
     private var external: Process?
     private var externalBuffer = Data()
+    private var enabled = false
     private var wantsExternal = false
-    private var artworkKey = ""
+    private var wantsBrowsers = false
     private var generation = 0
 
     static let externalToolPaths = ["/opt/homebrew/bin/media-control", "/usr/local/bin/media-control"]
@@ -30,13 +40,13 @@ final class MediaService: ObservableObject {
         externalToolPaths.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    func configure(enabled: Bool, useExternalTool: Bool) {
-        if enabled != self.enabled || useExternalTool != wantsExternal {
-            stop()
-            self.enabled = enabled
-            wantsExternal = useExternalTool
-            if enabled { start() }
-        }
+    func configure(enabled: Bool, useExternalTool: Bool, browsers: Bool) {
+        guard enabled != self.enabled || useExternalTool != wantsExternal || browsers != wantsBrowsers else { return }
+        stop()
+        self.enabled = enabled
+        wantsExternal = useExternalTool
+        wantsBrowsers = browsers
+        if enabled { start() }
     }
 
     private func start() {
@@ -46,24 +56,22 @@ final class MediaService: ObservableObject {
         }
         observe("com.spotify.client.PlaybackStateChanged", source: .spotify)
         observe("com.apple.Music.playerInfo", source: .appleMusic)
-        quitObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
-        ) { [weak self] note in
-            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            let id = app?.bundleIdentifier
-            Task { @MainActor in
-                if let current = self?.nowPlaying, current.source.bundleID == id { self?.set(nil) }
-            }
-        }
+        observeApps(NSWorkspace.didLaunchApplicationNotification, terminated: false)
+        observeApps(NSWorkspace.didTerminateApplicationNotification, terminated: true)
         query(.appleMusic)
         query(.spotify)
+        updatePolling()
     }
 
     func stop() {
         observers.forEach { DistributedNotificationCenter.default().removeObserver($0) }
         observers = []
-        if let token = quitObserver { NSWorkspace.shared.notificationCenter.removeObserver(token) }
-        quitObserver = nil
+        workspaceObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        workspaceObservers = []
+        pollTimer?.invalidate()
+        pollTimer = nil
+        inFlight = []
+        problems = [:]
         if let process = external {
             (process.standardOutput as? Pipe)?.fileHandleForReading.readabilityHandler = nil
             process.terminationHandler = nil
@@ -73,8 +81,10 @@ final class MediaService: ObservableObject {
         externalBuffer = Data()
         enabled = false
         generation += 1
-        set(nil)
+        sessions.removeAll()
+        artCache = [:]
         lastError = nil
+        publish()
     }
 
     private func observe(_ name: String, source: MediaSource) {
@@ -83,76 +93,200 @@ final class MediaService: ObservableObject {
         ) { [weak self] note in
             let state = note.userInfo?["Player State"] as? String
             Task { @MainActor in
-                if state == "Stopped" { self?.clear(source) } else { self?.query(source) }
+                if state == "Stopped" { self?.remove(source) } else { self?.query(source) }
             }
         }
         observers.append(token)
     }
 
-    private func clear(_ source: MediaSource) {
-        if nowPlaying?.source == source { set(nil) }
+    private func observeApps(_ name: Notification.Name, terminated: Bool) {
+        let token = NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let id = app?.bundleIdentifier
+            Task { @MainActor in
+                guard let self = self else { return }
+                if terminated {
+                    for source in self.sessions.sources where source.bundleID == id { self.remove(source) }
+                    for source in Array(self.problems.keys) where source.bundleID == id { self.note(nil, for: source) }
+                }
+                self.updatePolling()
+            }
+        }
+        workspaceObservers.append(token)
     }
 
-    private func set(_ info: NowPlaying?) {
-        if info?.trackKey != nowPlaying?.trackKey { artwork = nil; artworkKey = "" }
-        nowPlaying = info
-        onChange()
+    // MARK: - Estado
+
+    private func apply(_ info: NowPlaying) {
+        sessions.update(info, now: Date())
+        publish()
     }
 
-    private func isRunning(_ source: MediaSource) -> Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: source.bundleID).isEmpty
+    private func note(_ problem: String?, for source: MediaSource) {
+        guard problems[source] != problem else { return }
+        let old = problems[source]
+        problems[source] = problem
+        if let problem = problem {
+            lastError = problem
+        } else if lastError == old {
+            lastError = problems.values.first
+        }
     }
 
-    // MARK: - AppleScript
+    private func remove(_ source: MediaSource) {
+        guard sessions.session(source) != nil else { return }
+        sessions.remove(source)
+        artCache[source] = nil
+        publish()
+    }
+
+    /// Solo se publica lo que cambia: menos redibujados, animaciones más limpias.
+    private func publish() {
+        let current = sessions.current
+        let art = current.flatMap { info in artCache[info.source].flatMap { $0.key == info.trackKey ? $0 : nil } }
+        let list = sessions.sources
+        if list != sources { sources = list }
+        if art?.image !== artwork { artwork = art?.image }
+        let color = art?.accent ?? .white
+        if color != accent { accent = color }
+        if current != nowPlaying {
+            nowPlaying = current
+            onChange()
+        }
+    }
+
+    func select(_ source: MediaSource) {
+        sessions.pin(source)
+        publish()
+    }
+
+    private func isRunning(_ bundleID: String) -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+    }
+
+    // MARK: - Consultas
+
+    private var pollTargets: [MediaSource] {
+        [.quickTime] + (wantsBrowsers ? BrowserMedia.browserIDs.map { MediaSource.browser(bundleID: $0) } : [])
+    }
+
+    private func updatePolling() {
+        let needed = enabled && external == nil && pollTargets.contains { isRunning($0.bundleID) }
+        if needed, pollTimer == nil {
+            let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.poll() }
+            }
+            timer.tolerance = 0.4
+            RunLoop.main.add(timer, forMode: .common)
+            pollTimer = timer
+            poll()
+        } else if !needed {
+            pollTimer?.invalidate()
+            pollTimer = nil
+        }
+    }
+
+    private func poll() {
+        for source in pollTargets { query(source) }
+    }
 
     private func query(_ source: MediaSource) {
         // Nunca se abre una app solo para preguntarle qué suena.
-        guard enabled, isRunning(source) else { clear(source); return }
-        let script = """
-        tell application id "\(source.bundleID)"
-            if player state is stopped then return "stopped"
-            set sep to character id 31
-            set s to "paused"
-            if player state is playing then set s to "playing"
-            set t to current track
-            return s & sep & (name of t) & sep & (artist of t) & sep & (album of t) & sep & ((duration of t) as text) & sep & ((player position) as text)
-        end tell
-        """
+        guard enabled, isRunning(source.bundleID) else {
+            note(nil, for: source)
+            remove(source)
+            return
+        }
+        let script: String
+        switch source {
+        case .spotify, .appleMusic:
+            script = """
+            tell application id "\(source.bundleID)"
+                if player state is stopped then return "stopped"
+                set sep to character id 31
+                set s to "paused"
+                if player state is playing then set s to "playing"
+                set t to current track
+                return s & sep & (name of t) & sep & (artist of t) & sep & (album of t) & sep & ((duration of t) as text) & sep & ((player position) as text)
+            end tell
+            """
+        case .quickTime:
+            script = """
+            tell application id "\(source.bundleID)"
+                if (count of documents) is 0 then return "stopped"
+                set d to front document
+                set sep to character id 31
+                set s to "paused"
+                if playing of d then set s to "playing"
+                return s & sep & (name of d) & sep & "" & sep & "" & sep & ((duration of d) as text) & sep & ((current time of d) as text)
+            end tell
+            """
+        case .browser(let id):
+            script = BrowserMedia.probeScript(bundleID: id)
+        case .external:
+            return
+        }
+        guard !inFlight.contains(source) else { return }
+        inFlight.insert(source)
         let token = generation
         ScriptRunner.run(script) { [weak self] result in
             guard let self = self, token == self.generation else { return }
+            self.inFlight.remove(source)
             switch result {
             case .success(let output):
-                self.lastError = nil
-                guard let info = MediaParsing.scriptOutput(output, source: source, now: Date()) else {
-                    self.clear(source)
-                    return
-                }
-                // Una app en pausa no desplaza a otra que está sonando.
-                if let current = self.nowPlaying, current.source != source, current.isPlaying, !info.isPlaying { return }
-                self.set(info)
-                self.loadArtwork(for: info)
+                self.note(nil, for: source)
+                self.received(output, from: source)
             case .failure(let error):
-                self.lastError = error.message
-                self.onChange()
+                self.note(error.message, for: source)
             }
         }
     }
 
+    private func received(_ output: String, from source: MediaSource) {
+        if case .browser(let id) = source {
+            guard let found = BrowserMedia.parse(output, bundleID: id, now: Date()) else { remove(source); return }
+            apply(found.info)
+            loadRemoteArtwork(found.artworkURL, for: found.info)
+        } else {
+            guard let info = MediaParsing.scriptOutput(output, source: source, now: Date()) else { remove(source); return }
+            apply(info)
+            loadArtwork(for: info)
+        }
+    }
+
+    // MARK: - Portadas
+
+    /// Reserva la entrada para no pedir dos veces la misma portada.
+    private func needsArtwork(_ info: NowPlaying) -> Bool {
+        guard artCache[info.source]?.key != info.trackKey else { return false }
+        artCache[info.source] = Art(key: info.trackKey, image: nil, accent: .white)
+        publish()
+        return true
+    }
+
+    private func loadRemoteArtwork(_ url: URL?, for info: NowPlaying) {
+        guard let url = url, url.scheme == "https", needsArtwork(info) else { return }
+        download(url, source: info.source, key: info.trackKey)
+    }
+
+    private func download(_ url: URL, source: MediaSource, key: String) {
+        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+            Task { @MainActor in self?.storeArtwork(data, source: source, key: key) }
+        }.resume()
+    }
+
     private func loadArtwork(for info: NowPlaying) {
-        guard artworkKey != info.trackKey else { return }
-        artworkKey = info.trackKey
+        guard info.source == .spotify || info.source == .appleMusic, needsArtwork(info) else { return }
+        let source = info.source
         let key = info.trackKey
-        if info.source == .spotify {
+        if source == .spotify {
             ScriptRunner.run("tell application id \"com.spotify.client\" to return artwork url of current track") { [weak self] result in
                 guard case .success(let text) = result,
                       let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
                       url.scheme == "https" else { return }
-                URLSession.shared.dataTask(with: url) { data, _, _ in
-                    Task { @MainActor in self?.applyArtwork(data, key: key) }
-                }.resume()
+                self?.download(url, source: source, key: key)
             }
-        } else if info.source == .appleMusic {
+        } else {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("macisland-artwork-\(UUID().uuidString)")
             let script = """
             tell application id "com.apple.Music"
@@ -167,45 +301,99 @@ final class MediaService: ObservableObject {
             ScriptRunner.run(script) { [weak self] _ in
                 let data = try? Data(contentsOf: file)
                 try? FileManager.default.removeItem(at: file)
-                self?.applyArtwork(data, key: key)
+                self?.storeArtwork(data, source: source, key: key)
             }
         }
     }
 
-    private func applyArtwork(_ data: Data?, key: String) {
-        guard nowPlaying?.trackKey == key, let data = data, let image = NSImage(data: data) else { return }
-        artwork = image
+    private func storeArtwork(_ data: Data?, source: MediaSource, key: String) {
+        guard artCache[source]?.key == key, let data = data, data.count < 8_000_000,
+              let image = NSImage(data: data) else { return }
+        artCache[source] = Art(key: key, image: image, accent: ArtworkColor.accent(of: image))
+        publish()
     }
 
     // MARK: - Controles
 
-    func togglePlayPause() { control(script: "playpause", external: "toggle-play-pause", key: 16) }
-    func next() { control(script: "next track", external: "next-track", key: 17) }
-    func previous() { control(script: "previous track", external: "previous-track", key: 18) }
+    func togglePlayPause() {
+        guard var info = nowPlaying else { postMediaKey(16); return }
+        // La interfaz responde al instante; la lectura posterior confirma el estado real.
+        let now = Date()
+        info.anchorPosition = info.position(at: now)
+        info.anchorDate = now
+        info.isPlaying.toggle()
+        sessions.update(info, now: now)
+        sessions.pin(info.source)
+        publish()
+        send(info, script: "playpause", external: "toggle-play-pause", key: 16,
+             javaScript: BrowserMedia.toggleJavaScript,
+             quickTime: "if playing of front document then\npause front document\nelse\nplay front document\nend if")
+    }
 
-    private func control(script: String, external command: String, key: Int) {
-        guard let info = nowPlaying else { postMediaKey(key); return }
+    func next() { skip(forward: true) }
+    func previous() { skip(forward: false) }
+
+    private func skip(forward: Bool) {
+        guard let info = nowPlaying else { postMediaKey(forward ? 17 : 18); return }
+        guard info.source.supportsTrackSkipping else {
+            seek(to: info.position(at: Date()) + (forward ? 10 : -10))
+            return
+        }
+        send(info, script: forward ? "next track" : "previous track",
+             external: forward ? "next-track" : "previous-track", key: forward ? 17 : 18,
+             javaScript: nil, quickTime: nil)
+    }
+
+    private func send(_ info: NowPlaying, script: String, external command: String, key: Int,
+                      javaScript: String?, quickTime: String?) {
         switch info.source {
         case .external:
             runExternal([command])
         case .spotify, .appleMusic:
-            ScriptRunner.run("tell application id \"\(info.source.bundleID)\" to \(script)") { [weak self] result in
-                if case .failure(let error) = result { self?.lastError = error.message }
-                self?.query(info.source)
+            run("tell application id \"\(info.source.bundleID)\" to \(script)", then: info.source)
+        case .quickTime:
+            guard let body = quickTime else { return }
+            run("tell application id \"\(info.source.bundleID)\"\n\(body)\nend tell", then: info.source)
+        case .browser(let id):
+            guard let js = javaScript, let page = info.pageURL,
+                  let source = BrowserMedia.controlScript(bundleID: id, pageURL: page, javaScript: js) else {
+                postMediaKey(key)
+                return
             }
+            run(source, then: info.source)
+        }
+    }
+
+    private func run(_ script: String, then source: MediaSource) {
+        ScriptRunner.run(script) { [weak self] result in
+            guard let self = self else { return }
+            if case .failure(let error) = result { self.lastError = error.message }
+            self.query(source)
         }
     }
 
     func seek(to seconds: TimeInterval) {
-        guard var info = nowPlaying, seconds.isFinite, seconds >= 0 else { return }
-        info.anchorPosition = seconds
-        info.anchorDate = Date()
-        nowPlaying = info
-        let whole = Int(seconds)
+        guard var info = nowPlaying, seconds.isFinite else { return }
+        let target = max(0, info.duration > 0 ? min(seconds, info.duration) : seconds)
+        let now = Date()
+        info.anchorPosition = target
+        info.anchorDate = now
+        sessions.update(info, now: now)
+        sessions.pin(info.source)
+        publish()
+        let whole = Int(target)
         switch info.source {
-        case .external: runExternal(["seek", "\(whole)"])
+        case .external:
+            runExternal(["seek", "\(whole)"])
         case .spotify, .appleMusic:
-            ScriptRunner.run("tell application id \"\(info.source.bundleID)\" to set player position to \(whole)") { _ in }
+            run("tell application id \"\(info.source.bundleID)\" to set player position to \(whole)", then: info.source)
+        case .quickTime:
+            run("tell application id \"\(info.source.bundleID)\" to set current time of front document to \(whole)", then: info.source)
+        case .browser(let id):
+            if let page = info.pageURL,
+               let source = BrowserMedia.controlScript(bundleID: id, pageURL: page, javaScript: BrowserMedia.seekJavaScript(target)) {
+                run(source, then: info.source)
+            }
         }
     }
 
@@ -246,7 +434,8 @@ final class MediaService: ObservableObject {
             Task { @MainActor in
                 guard let self = self, token == self.generation else { return }
                 self.lastError = "media-control se ha detenido. Desactiva y vuelve a activar la opción."
-                self.set(nil)
+                self.sessions.removeAll()
+                self.publish()
             }
         }
         do {
@@ -264,8 +453,13 @@ final class MediaService: ObservableObject {
             let line = Data(externalBuffer[externalBuffer.startIndex..<newline])
             externalBuffer = Data(externalBuffer[externalBuffer.index(after: newline)...])
             guard let parsed = MediaParsing.externalLine(line, now: Date()) else { continue }
-            set(parsed.info)
-            if let data = parsed.artwork, let image = NSImage(data: data) { artwork = image }
+            for source in sessions.sources where source != parsed.info?.source { sessions.remove(source) }
+            guard let info = parsed.info else { publish(); continue }
+            apply(info)
+            if let data = parsed.artwork {
+                artCache[info.source] = Art(key: info.trackKey, image: nil, accent: .white)
+                storeArtwork(data, source: info.source, key: info.trackKey)
+            }
         }
         if externalBuffer.count > 20_000_000 { externalBuffer = Data() }
     }
@@ -281,11 +475,42 @@ final class MediaService: ObservableObject {
     }
 }
 
+/// Color dominante de una portada, ajustado para que se lea sobre negro.
+enum ArtworkColor {
+    static func accent(of image: NSImage) -> NSColor {
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return .white }
+        let side = 16
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: side, height: side,
+                                          bitsPerComponent: 8, bytesPerRow: side * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard drawn else { return .white }
+        var red = 0.0, green = 0.0, blue = 0.0, total = 0.0
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let r = Double(pixels[i]) / 255, g = Double(pixels[i + 1]) / 255, b = Double(pixels[i + 2]) / 255
+            let high = max(r, g, b), low = min(r, g, b)
+            let saturation = high > 0 ? (high - low) / high : 0
+            let weight = saturation * saturation * high
+            red += r * weight; green += g * weight; blue += b * weight; total += weight
+        }
+        guard total > 0.5 else { return .white }
+        let mixed = NSColor(srgbRed: red / total, green: green / total, blue: blue / total, alpha: 1)
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        mixed.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+        return NSColor(hue: hue, saturation: min(saturation, 0.75), brightness: max(brightness, 0.9), alpha: 1)
+    }
+}
+
 struct ScriptError: Error { let message: String }
 
 /// Ejecuta AppleScript con `osascript` fuera del hilo principal: una app colgada no bloquea la isla.
 enum ScriptRunner {
-    private static let queue = DispatchQueue(label: "macisland.script", qos: .userInitiated)
+    private static let queue = DispatchQueue(label: "macisland.script", qos: .userInitiated, attributes: .concurrent)
 
     @MainActor
     static func run(_ source: String, completion: @escaping @MainActor (Result<String, ScriptError>) -> Void) {
@@ -309,15 +534,22 @@ enum ScriptRunner {
                 if process.terminationStatus == 0 {
                     result = .success(String(decoding: output, as: UTF8.self))
                 } else {
-                    let text = String(decoding: errors, as: UTF8.self)
-                    result = .failure(ScriptError(message: text.contains("-1743")
-                        ? "Permite el control en Ajustes del Sistema → Privacidad y seguridad → Automatización."
-                        : "El reproductor no respondió."))
+                    result = .failure(ScriptError(message: message(for: String(decoding: errors, as: UTF8.self))))
                 }
             } catch {
                 result = .failure(ScriptError(message: error.localizedDescription))
             }
             Task { @MainActor in completion(result) }
         }
+    }
+
+    private static func message(for errors: String) -> String {
+        if errors.contains("(-1743)") {
+            return "Permite el control en Ajustes del Sistema → Privacidad y seguridad → Automatización."
+        }
+        if errors.contains("(\(BrowserMedia.javaScriptErrorCode))") {
+            return "Activa «Permitir JavaScript desde eventos de Apple» en tu navegador."
+        }
+        return "El reproductor no respondió."
     }
 }

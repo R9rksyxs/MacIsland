@@ -10,7 +10,7 @@
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>MacIsland</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.1.0</string>
+    <key>CFBundleShortVersionString</key><string>1.2.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
@@ -21,7 +21,11 @@
     <key>NSCalendarsFullAccessUsageDescription</key>
     <string>MacIsland lee tus próximos eventos para avisarte en la isla.</string>
     <key>NSDownloadsFolderUsageDescription</key>
-    <string>MacIsland guarda tus descargas y sigue su progreso en la carpeta Descargas.</string>
+    <string>MacIsland abre y comparte los archivos que dejas en su bandeja.</string>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>MacIsland abre y comparte los archivos que dejas en su bandeja.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>MacIsland abre y comparte los archivos que dejas en su bandeja.</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>

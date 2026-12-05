@@ -1,7 +1,7 @@
 import Foundation
 
 public enum ActivityKind: String, Equatable {
-    case criticalAlert, volume, brightness, notification, clipboard, battery, download, timer, stopwatch, media
+    case criticalAlert, volume, brightness, notification, clipboard, battery, timer, stopwatch, media
 
     public var category: PriorityCategory {
         switch self {
@@ -10,7 +10,6 @@ public enum ActivityKind: String, Equatable {
         case .notification: return .notification
         case .clipboard: return .clipboard
         case .battery: return .battery
-        case .download: return .download
         case .timer, .stopwatch: return .timer
         case .media: return .media
         }
@@ -20,7 +19,7 @@ public enum ActivityKind: String, Equatable {
 public struct Activity: Equatable {
     public var kind: ActivityKind
     public var since: Date
-    /// `nil` para actividades persistentes (música, temporizador, descarga).
+    /// `nil` para actividades persistentes (música, temporizador).
     public var expiresAt: Date?
 
     public init(kind: ActivityKind, since: Date, expiresAt: Date? = nil) {

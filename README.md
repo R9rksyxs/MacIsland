@@ -42,6 +42,9 @@ Ese DMG no está notarizado, así que macOS lo bloqueará la primera vez: ve a
 | Pasar el cursor por el notch | Se abre el reproductor de música y vídeo (configurable) |
 | Clic | Expandida; otro clic, vista ampliada |
 | Clic fuera o apartar el cursor | Vuelve a compacta |
+| Deslizar en horizontal en el trackpad (vista ampliada) | Cambia de pestaña |
+| Arrastrar un archivo hacia el notch | Abre la bandeja y la zona AirDrop |
+| Arrastrar un archivo desde la bandeja | Lo copia donde lo sueltes (el original no se toca) |
 | Icono de cápsula en la barra de menús | Temporizadores, preferencias, salir |
 | Abrir la app otra vez | Preferencias |
 
@@ -64,6 +67,13 @@ Se revisan las pestañas de sitios de vídeo conocidos y la pestaña activa, cad
 navegador está abierto. Ese ajuste permite a cualquier app con permiso de Automatización ejecutar
 código en tus pestañas: actívalo solo si te compensa.
 
+## Gesto de tres dedos
+
+macOS usa por defecto los gestos de tres o cuatro dedos para cambiar de escritorio. Si ocurre al deslizar sobre la isla:
+**Ajustes del Sistema → Trackpad → Más gestos → Deslizar entre aplicaciones a pantalla completa → cuatro dedos**.
+Si tienes activado el arrastre con tres dedos (Accesibilidad), el gesto no puede funcionar. Con dos dedos funciona siempre.
+Si tres dedos no responden, activa **Captura avanzada** en Preferencias (pide Monitorización de entrada).
+
 ## Permisos
 
 | Permiso | Cuándo se pide | Para qué |
@@ -71,7 +81,8 @@ código en tus pestañas: actívalo solo si te compensa.
 | Automatización (Música, Spotify) | Al detectar reproducción | Leer la canción y controlarla |
 | Notificaciones | Primer temporizador | Aviso de respaldo del sistema |
 | Calendario | Al activar los avisos de eventos | Próximos eventos |
-| Descargas | Al guardar o seguir descargas | Carpeta Descargas |
+| Escritorio, Documentos, Descargas | Al usar archivos de esas carpetas en la bandeja | Abrirlos y compartirlos |
+| Monitorización de entrada | Solo con la captura avanzada de gestos | Leer los toques del trackpad |
 | Accesibilidad | Al usar teclas multimedia sin reproductor detectado | Enviar play/pausa |
 | Portapapeles | Solo con la vista previa activada | Leer el texto copiado |
 

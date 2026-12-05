@@ -6,13 +6,12 @@ import MacIslandCore
 struct PreferencesView: View {
     @ObservedObject var store: SettingsStore
     let model: IslandModel
-    @ObservedObject var downloads: DownloadService
 
     var body: some View {
         TabView {
             GeneralPane(store: store).tabItem { Label("General", systemImage: "gearshape") }
             AppearancePane(store: store).tabItem { Label("Apariencia", systemImage: "paintbrush") }
-            FeaturesPane(store: store, model: model, downloads: downloads)
+            FeaturesPane(store: store, model: model)
                 .tabItem { Label("Funcionalidades", systemImage: "square.grid.2x2") }
             BehaviorPane(store: store).tabItem { Label("Comportamiento", systemImage: "cursorarrow.motionlines") }
         }
@@ -105,8 +104,6 @@ private struct AppearancePane: View {
 private struct FeaturesPane: View {
     @ObservedObject var store: SettingsStore
     let model: IslandModel
-    @ObservedObject var downloads: DownloadService
-    @State var link = ""
 
     var body: some View {
         Form {
@@ -147,16 +144,17 @@ private struct FeaturesPane: View {
                     .disabled(!store.prefs.clipboardEnabled || !store.prefs.clipboardPreview)
                 note("La vista previa lee el portapapeles; macOS puede pedirte permiso.")
             }
-            Section("Descargas") {
-                Toggle("Descargas", isOn: $store.prefs.downloadsEnabled)
-                Toggle("Seguir progresos publicados en la carpeta Descargas", isOn: $store.prefs.watchPublishedDownloads)
-                    .disabled(!store.prefs.downloadsEnabled)
-                HStack {
-                    TextField("https://…", text: $link)
-                    Button("Descargar") { downloads.start(link); if downloads.lastError == nil { link = "" } }
-                        .disabled(link.isEmpty || !store.prefs.downloadsEnabled)
-                }
-                if let error = downloads.lastError { Text(error).font(.caption).foregroundStyle(.orange) }
+            Section("Archivos y gestos") {
+                Toggle("Bandeja de archivos y AirDrop", isOn: $store.prefs.shelfEnabled)
+                note("La bandeja guarda una referencia: tus archivos no se mueven ni se borran.")
+                Toggle("Cambiar de pestaña deslizando en el trackpad", isOn: $store.prefs.swipeEnabled)
+                note("Si al deslizar con tres dedos macOS cambia de escritorio: Ajustes del Sistema → Trackpad → Más gestos → «Deslizar entre aplicaciones a pantalla completa» → cuatro dedos. Con dos dedos también funciona.")
+                Toggle("Captura avanzada de tres dedos", isOn: $store.prefs.swipeAdvanced)
+                    .disabled(!store.prefs.swipeEnabled)
+                    .onChange(of: store.prefs.swipeAdvanced) { _, on in
+                        if on { _ = CGRequestListenEventAccess() }
+                    }
+                note("Actívala solo si tres dedos no responden. Necesita Monitorización de entrada y volver a abrir la app. Solo se leen los gestos del trackpad.")
             }
         }
         .formStyle(.grouped)
@@ -219,7 +217,6 @@ private struct BehaviorPane: View {
         case .notification: return "Notificaciones"
         case .clipboard: return "Portapapeles"
         case .battery: return "Batería"
-        case .download: return "Descargas"
         case .timer: return "Temporizador y cronómetro"
         case .media: return "Multimedia"
         }

@@ -1,21 +1,37 @@
 import AppKit
+import SwiftUI
 import Combine
 #if canImport(MacIslandCore)
 import MacIslandCore
 #endif
 
 enum LargeTab: String, CaseIterable, Identifiable {
-    case media, time, activity, downloads, system
+    case media, time, files, activity, system
     var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .media: return "Música y vídeo"
+        case .time: return "Temporizador"
+        case .files: return "Archivos"
+        case .activity: return "Actividad"
+        case .system: return "Sistema"
+        }
+    }
     var symbol: String {
         switch self {
         case .media: return "music.note"
         case .time: return "timer"
         case .activity: return "bell"
-        case .downloads: return "arrow.down.circle"
+        case .files: return "tray.full"
         case .system: return "slider.horizontal.3"
         }
     }
+}
+
+/// Desplazamiento en vivo del paginador. Aparte del modelo para no redibujar toda la isla.
+@MainActor
+final class PagerState: ObservableObject {
+    @Published var travel: Double = 0
 }
 
 /// Coordina servicios, prioridades y estados. Las vistas solo leen de aquí y envían intenciones.
@@ -28,7 +44,8 @@ final class IslandModel: ObservableObject {
     let brightness = BrightnessService()
     let battery = BatteryService()
     let clipboard = ClipboardService()
-    let downloads = DownloadService()
+    let shelf = ShelfService()
+    let pager = PagerState()
     let alerts = AlertService()
 
     @Published private(set) var machine = IslandStateMachine()
@@ -73,7 +90,6 @@ final class IslandModel: ObservableObject {
         started = true
         media.onChange = { [weak self] in self?.refresh() }
         timers.onChange = { [weak self] in self?.refresh() }
-        downloads.onChange = { [weak self] in self?.refresh() }
         timers.onFinish = { [weak self] in
             self?.post(IslandNotification(appName: "MacIsland", title: "Temporizador terminado",
                                           message: "La cuenta atrás ha llegado a cero.", isCritical: true))
@@ -83,9 +99,6 @@ final class IslandModel: ObservableObject {
         brightness.onChange = { [weak self] in self?.flash(.brightness) }
         battery.onEvent = { [weak self] _ in self?.flash(.battery, duration: 3) }
         clipboard.onCopy = { [weak self] in self?.flash(.clipboard) }
-        downloads.onFinish = { [weak self] name in
-            self?.post(IslandNotification(appName: "Descargas", title: "Descarga completada", message: name))
-        }
         alerts.onAlert = { [weak self] note in self?.post(note) }
 
         store.$prefs
@@ -104,7 +117,6 @@ final class IslandModel: ObservableObject {
         brightness.stop()
         battery.stop()
         clipboard.stop()
-        downloads.stop()
         alerts.stop()
         started = false
     }
@@ -117,7 +129,6 @@ final class IslandModel: ObservableObject {
         on && p.brightnessEnabled ? brightness.start() : brightness.stop()
         on && p.batteryEnabled ? battery.start() : battery.stop()
         clipboard.configure(enabled: on && p.clipboardEnabled, preview: p.clipboardPreview, history: p.clipboardHistory)
-        downloads.configure(watchPublished: on && p.downloadsEnabled && p.watchPublishedDownloads)
         alerts.configure(calendar: on && p.notificationsEnabled && p.calendarAlerts)
         if !p.notificationsEnabled { changeQueue { $0.clear() } }
         if !p.timerEnabled { timers.cancel() }
@@ -174,6 +185,58 @@ final class IslandModel: ObservableObject {
         send(.openLarge)
     }
 
+    // MARK: - Pestañas
+
+    var tabs: [LargeTab] {
+        let p = store.prefs
+        return LargeTab.allCases.filter {
+            switch $0 {
+            case .media: return p.mediaEnabled
+            case .time: return p.timerEnabled || p.stopwatchEnabled
+            case .files: return p.shelfEnabled
+            case .activity: return p.notificationsEnabled || p.clipboardEnabled
+            case .system: return true
+            }
+        }
+    }
+
+    var selectedTab: LargeTab { tabs.contains(largeTab) ? largeTab : (tabs.first ?? .system) }
+
+    func selectTab(_ tab: LargeTab) {
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+            pager.travel = 0
+            largeTab = tab
+        }
+    }
+
+    func swipeChanged(travel: Double) {
+        guard state == .large, let index = tabs.firstIndex(of: selectedTab) else { return }
+        pager.travel = SwipeGesture.resisted(travel, canGoBack: index > 0, canGoForward: index < tabs.count - 1)
+    }
+
+    func swipeEnded(travel: Double) {
+        let step = SwipeGesture.step(for: travel)
+        let list = tabs
+        guard let index = list.firstIndex(of: state == .large ? selectedTab : .media) else {
+            selectTab(selectedTab)
+            return
+        }
+        let target = min(list.count - 1, max(0, index + step))
+        if state == .large {
+            if target != index { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+            selectTab(list[target])
+        } else if state == .expanded && step > 0 && target != index {
+            // Desde el reproductor, deslizar abre directamente la pestaña siguiente.
+            openLarge(list[target])
+        }
+    }
+
+    /// Alguien arrastra un archivo hacia el notch.
+    func openShelf() {
+        guard store.prefs.enabled, store.prefs.shelfEnabled, !(state == .large && selectedTab == .files) else { return }
+        if state == .large { selectTab(.files) } else { openLarge(.files) }
+    }
+
     func dismissNotification() {
         changeQueue { $0.dismissCurrent() }
         refresh()
@@ -185,7 +248,7 @@ final class IslandModel: ObservableObject {
         refresh()
     }
 
-    /// Los avisos propios de MacIsland (temporizador, descargas) se muestran aunque venga de dentro.
+    /// Los avisos propios de MacIsland (temporizador) se muestran aunque venga de dentro.
     func post(_ note: IslandNotification) {
         guard store.prefs.enabled, store.prefs.notificationsEnabled || note.isCritical else { return }
         let duration = store.prefs.notificationDuration
@@ -238,7 +301,6 @@ final class IslandModel: ObservableObject {
         persistent(.media, p.mediaEnabled && media.nowPlaying?.isPlaying == true)
         persistent(.timer, p.timerEnabled && timers.isCountdownActive)
         persistent(.stopwatch, p.stopwatchEnabled && timers.stopwatch.isRunning)
-        persistent(.download, p.downloadsEnabled && downloads.hasActive)
 
         if let note = queue.current {
             list.append(Activity(kind: note.isCritical ? .criticalAlert : .notification, since: note.date))

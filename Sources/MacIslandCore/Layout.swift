@@ -30,14 +30,21 @@ public struct IslandLayout: Equatable {
                 height += 54
                 bottom = 20
             }
-            if hovering && prefs.hoverBehavior != .none {
+            // Solo "Resaltar" cambia de tamaño al pasar el cursor. Con "Expandir" se abre directamente,
+            // sin un rectángulo intermedio.
+            let highlighted = hovering && prefs.hoverBehavior == .highlight
+            if highlighted {
                 width += 12
                 height += 4
             }
-            // Sin notch físico y sin actividad, la cápsula puede ocultarse por completo.
-            let visible = presentation.primary != nil || prefs.showIdleCapsule || hovering
+            let visible = presentation.primary != nil || prefs.showIdleCapsule || highlighted
+            if !visible {
+                // Oculta: queda justo detrás del notch (o transparente si no lo hay) y crece desde él.
+                return IslandLayout(size: CGSize(width: notch.width - 2, height: notch.height - 1),
+                                    topRadius: 0, bottomRadius: 10, visible: notch.hasPhysicalNotch)
+            }
             return IslandLayout(size: CGSize(width: width, height: height),
-                                topRadius: 6, bottomRadius: bottom, visible: visible)
+                                topRadius: 6, bottomRadius: bottom, visible: true)
         }
     }
 
@@ -49,7 +56,7 @@ public struct IslandLayout: Equatable {
         case .timer, .stopwatch: return max(base, 64)
         case .volume, .brightness: return max(base, 90)
         case .clipboard: return max(base, 76)
-        case .battery, .download: return max(base, 60)
+        case .battery: return max(base, 60)
         case .notification, .criticalAlert: return base
         }
     }

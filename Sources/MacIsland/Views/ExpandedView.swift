@@ -11,7 +11,7 @@ struct ExpandedView: View {
     @ObservedObject var brightness: BrightnessService
     @ObservedObject var battery: BatteryService
     @ObservedObject var clipboard: ClipboardService
-    @ObservedObject var downloads: DownloadService
+    @ObservedObject var shelf: ShelfService
     let namespace: Namespace.ID
 
     var body: some View {
@@ -45,6 +45,14 @@ struct ExpandedView: View {
                 }
             }
             .padding(.leading, 16)
+            if model.store.prefs.shelfEnabled && !shelf.items.isEmpty {
+                Button { model.openLarge(.files) } label: {
+                    Label("\(shelf.items.count)", systemImage: "tray.full.fill").monospacedDigit()
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("Abrir la bandeja")
+                .padding(.leading, 8)
+            }
             Spacer()
             status
             Button { model.openLarge(.media) } label: {
@@ -66,8 +74,6 @@ struct ExpandedView: View {
             Label("\(Int((brightness.level * 100).rounded())) %", systemImage: "sun.max.fill").monospacedDigit()
         case .clipboard:
             Label("Copiado", systemImage: clipboard.latest?.symbol ?? "doc.on.clipboard")
-        case .download:
-            Label(downloads.overallProgress.map { "\(Int($0 * 100)) %" } ?? "…", systemImage: "arrow.down.circle.fill")
         default:
             if model.store.prefs.batteryEnabled, let r = battery.reading {
                 Label("\(r.percent) %", systemImage: r.symbolName).monospacedDigit()

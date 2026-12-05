@@ -38,7 +38,7 @@ Flujo: servicios → `IslandModel` → `PriorityResolver` → `IslandLayout` →
 Solo hay una actividad principal a la vez, así que los eventos no se superponen.
 
 Prioridad por defecto: críticos, volumen y brillo, notificaciones, portapapeles, batería,
-descargas, temporizador, multimedia. Los críticos van siempre primero; el resto se reordena.
+temporizador, multimedia. Los críticos van siempre primero; el resto se reordena.
 El tiempo de una notificación solo corre mientras está visible y sin el cursor encima.
 
 Se usa el modo de lenguaje Swift 5. Las animaciones son muelles de SwiftUI; el ecualizador usa
@@ -60,7 +60,10 @@ Core Animation. AVFoundation no se usa: no da acceso a lo que reproducen otras a
 | HUD del sistema | No se oculta | No hay forma pública de suprimirlo |
 | Batería | IOKit Power Sources | El tiempo estimado tarda en aparecer |
 | Portapapeles | `NSPasteboard.changeCount` cada 0,7 s | No existe notificación de cambio |
-| Descargas | `URLSession` propia y `NSProgress` publicado | Solo apps que publiquen progreso; pausa solo en las propias |
+| Bandeja de archivos | Marcadores a los originales; arrastre de SwiftUI y AppKit | Las promesas de archivo (p. ej. fotos de la app Fotos) pueden no aceptarse |
+| AirDrop | `NSSharingService` | El destinatario se elige siempre en la ventana del sistema |
+| Abrir la bandeja al arrastrar | Monitor global + tipos del portapapeles de arrastre | No se lee el contenido hasta que sueltas |
+| Gesto de dos y tres dedos | Eventos de scroll y `NSTouch`; opcional, `CGEventTap` de solo escucha | macOS puede quedarse con el gesto de tres dedos |
 
 ## 4. APIs privadas (aviso)
 
@@ -77,7 +80,7 @@ La app tampoco está preparada para el sandbox.
 
 - `macisland://` lo puede invocar cualquier app o web: solo admite avisos (marcados como externos,
   recortados y limitados a 5 cada 10 s), temporizadores y abrir preferencias. No descarga nada.
-- Descargas solo por https, con nombres saneados y sin sobrescribir archivos.
+- La bandeja nunca mueve ni borra originales; solo elimina las copias de imágenes que ella misma creó.
 - El historial del portapapeles está desactivado, vive en memoria e ignora los tipos marcados
   como confidenciales o efímeros.
 
@@ -97,7 +100,10 @@ puntero (0,2 s, solo mientras está sobre la isla).
 - [ ] Música y Spotify: datos, portada, controles y arrastre de la barra.
 - [ ] Volumen (teclas, auriculares Bluetooth), cargador y batería baja.
 - [ ] Temporizador que termina con el Mac suspendido.
-- [ ] Descarga propia (pausar, reanudar) y descarga de Safari con el seguimiento activado.
+- [ ] Bandeja: arrastrar dentro desde Finder y Safari, sacar a Finder y a Mail, reiniciar la app.
+- [ ] AirDrop: soltar un archivo, y arrastrar uno de la bandeja a la zona.
+- [ ] Deslizar con dos y tres dedos, con y sin captura avanzada.
+- [ ] Pasar el cursor por el notch: no aparece ningún bloque antes de abrirse.
 - [ ] Monitor de Actividad: CPU en reposo y memoria tras varias horas.
 - [ ] Instruments → Leaks tras activar y desactivar cada módulo.
 - [ ] Inicio de sesión con la app en Aplicaciones.

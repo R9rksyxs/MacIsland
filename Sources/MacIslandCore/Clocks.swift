@@ -82,6 +82,10 @@ public struct Stopwatch: Equatable {
     public init() {}
 
     public var isRunning: Bool { startedAt != nil }
+    /// Duración de cada vuelta, la más reciente primero.
+    public var splits: [TimeInterval] {
+        laps.indices.map { laps[$0] - ($0 + 1 < laps.count ? laps[$0 + 1] : 0) }
+    }
     public var isActive: Bool { isRunning || accumulated > 0 }
 
     public func elapsed(at now: Date) -> TimeInterval {

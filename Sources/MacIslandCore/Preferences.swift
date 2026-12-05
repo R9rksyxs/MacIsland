@@ -13,7 +13,7 @@ public enum IslandTheme: String, Codable, CaseIterable {
 }
 
 public enum PriorityCategory: String, Codable, CaseIterable {
-    case critical, system, notification, clipboard, battery, download, timer, media
+    case critical, system, notification, clipboard, battery, timer, media
 }
 
 public struct Preferences: Codable, Equatable {
@@ -46,14 +46,15 @@ public struct Preferences: Codable, Equatable {
     public var clipboardEnabled = true
     public var volumeEnabled = true
     public var brightnessEnabled = false      // usa una API privada: desactivado por defecto
-    public var downloadsEnabled = true
+    public var shelfEnabled = true
+    public var swipeEnabled = true
+    public var swipeAdvanced = false          // requiere Monitorización de entrada
 
     // Opciones que requieren consentimiento expreso
     public var clipboardPreview = false
     public var clipboardHistory = false
     public var calendarAlerts = false
     public var externalNowPlaying = false     // herramienta externa que usa MediaRemote (privado)
-    public var watchPublishedDownloads = false
 
     // Comportamiento
     public var collapseDelay: Double = 1.0

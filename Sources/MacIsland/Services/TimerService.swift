@@ -9,6 +9,9 @@ import MacIslandCore
 final class TimerService: ObservableObject {
     @Published private(set) var countdown = CountdownTimer()
     @Published private(set) var stopwatch = Stopwatch()
+    /// Estado de la pestaña: se conserva al cambiar de página o cerrar la isla.
+    @Published var draftMinutes = 10
+    @Published var showsStopwatch = false
     var onChange: () -> Void = {}
     var onFinish: () -> Void = {}
 

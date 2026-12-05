@@ -11,7 +11,6 @@ struct CompactView: View {
     @ObservedObject var brightness: BrightnessService
     @ObservedObject var battery: BatteryService
     @ObservedObject var clipboard: ClipboardService
-    @ObservedObject var downloads: DownloadService
     let namespace: Namespace.ID
 
     var body: some View {
@@ -55,7 +54,6 @@ struct CompactView: View {
         case .clipboard: Image(systemName: clipboard.latest?.symbol ?? "doc.on.clipboard")
         case .battery: Image(systemName: battery.reading?.symbolName ?? "battery.100percent")
                 .foregroundStyle((battery.reading?.percent ?? 100) <= 20 ? Color.red : Color.green)
-        case .download: Image(systemName: "arrow.down.circle.fill").foregroundStyle(.blue)
         case .notification: Image(systemName: "bell.fill")
         case .criticalAlert: Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
         case nil:
@@ -79,8 +77,6 @@ struct CompactView: View {
         case .brightness: LevelBar(value: brightness.level, tint: .yellow).padding(.horizontal, 14)
         case .clipboard: Text("Copiado")
         case .battery: Text("\(battery.reading?.percent ?? 0) %").monospacedDigit()
-        case .download:
-            Text(downloads.overallProgress.map { "\(Int($0 * 100)) %" } ?? "…").monospacedDigit()
         case .notification, .criticalAlert:
             if !model.queue.pending.isEmpty { Text("+\(model.queue.pending.count)").foregroundStyle(.secondary) }
         case nil: EmptyView()

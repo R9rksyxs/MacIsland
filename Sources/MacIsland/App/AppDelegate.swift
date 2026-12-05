@@ -105,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func showPreferences() {
         guard let model = model else { return }
         if preferencesWindow == nil {
-            let view = PreferencesView(store: store, model: model, downloads: model.downloads)
+            let view = PreferencesView(store: store, model: model)
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
             window.title = "Preferencias de MacIsland"
             window.styleMask = [.titled, .closable, .miniaturizable]

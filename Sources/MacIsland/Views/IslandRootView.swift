@@ -39,17 +39,18 @@ struct BlurFade: ViewModifier {
     var hidden: Bool
     func body(content: Content) -> some View {
         content
-            .blur(radius: hidden ? 9 : 0)
+            .blur(radius: hidden ? 6 : 0)
             .opacity(hidden ? 0 : 1)
-            .scaleEffect(hidden ? 0.9 : 1, anchor: .top)
+            .scaleEffect(hidden ? 0.94 : 1, anchor: .top)
     }
 }
 
 extension AnyTransition {
     static var island: AnyTransition {
         let fade = AnyTransition.modifier(active: BlurFade(hidden: true), identity: BlurFade(hidden: false))
-        return .asymmetric(insertion: fade.animation(.spring(response: 0.42, dampingFraction: 0.84).delay(0.04)),
-                           removal: fade.animation(.easeOut(duration: 0.16)))
+        // El contenido acompaña a la forma desde el primer fotograma: nunca crece un bloque vacío.
+        return .asymmetric(insertion: fade.animation(.spring(response: 0.3, dampingFraction: 0.88)),
+                           removal: fade.animation(.easeOut(duration: 0.14)))
     }
 }
 
@@ -133,19 +134,20 @@ struct IslandRootView: View {
         case .compact:
             CompactView(model: model, media: model.media, timers: model.timers, volume: model.volume,
                         brightness: model.brightness, battery: model.battery,
-                        clipboard: model.clipboard, downloads: model.downloads, namespace: namespace)
+                        clipboard: model.clipboard, namespace: namespace)
                 .frame(width: contentSize(.compact).width, height: contentSize(.compact).height, alignment: .top)
                 .transition(transition)
         case .expanded:
             ExpandedView(model: model, media: model.media, timers: model.timers, volume: model.volume,
                          brightness: model.brightness, battery: model.battery,
-                         clipboard: model.clipboard, downloads: model.downloads, namespace: namespace)
+                         clipboard: model.clipboard, shelf: model.shelf, namespace: namespace)
                 .frame(width: contentSize(.expanded).width, height: contentSize(.expanded).height, alignment: .top)
                 .transition(transition)
         case .large:
             LargeView(model: model, media: model.media, timers: model.timers, volume: model.volume,
                       brightness: model.brightness, battery: model.battery,
-                      clipboard: model.clipboard, downloads: model.downloads, namespace: namespace)
+                      clipboard: model.clipboard, shelf: model.shelf, pager: model.pager,
+                      namespace: namespace)
                 .frame(width: contentSize(.large).width, height: contentSize(.large).height, alignment: .top)
                 .transition(transition)
         }

@@ -2,6 +2,8 @@ name: Compilar MacIsland
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: macos-15
@@ -15,3 +17,33 @@ jobs:
           path: |
             build/MacIsland.dmg
             build/build.log
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MacIsland
+          path: dist
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v1.0.${{ github.run_number }}
+        run: |
+          (cd dist && zip -q ../MacIsland.zip MacIsland.dmg)
+          cat > notas.md <<'NOTAS'
+          Descarga **MacIsland.zip** (o directamente el DMG), ábrelo y arrastra MacIsland a Aplicaciones.
+          Requiere Apple Silicon y macOS 14 o posterior.
+
+          La app no está notarizada: la primera vez ve a **Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente**.
+
+          Compilada y con las pruebas de la lógica superadas en GitHub Actions.
+          Aún no se ha verificado en un MacBook real.
+          NOTAS
+          gh release create "$TAG" MacIsland.zip dist/MacIsland.dmg \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "MacIsland $TAG" --notes-file notas.md

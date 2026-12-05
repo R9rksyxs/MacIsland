@@ -1,0 +1,17 @@
+name: Compilar MacIsland
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/build.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MacIsland
+          path: |
+            build/MacIsland.dmg
+            build/build.log

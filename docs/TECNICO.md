@@ -1,0 +1,101 @@
+# Documentación técnica
+
+## 1. El notch: qué permite macOS
+
+El notch es un hueco físico: no hay píxeles. MacIsland no dibuja "dentro", sino una superficie
+negra que lo rodea y crece desde él.
+
+- Geometría: `NSScreen.safeAreaInsets.top` (alto) y `auxiliaryTopLeftArea` /
+  `auxiliaryTopRightArea` (zonas a los lados). Ancho = pantalla − izquierda − derecha.
+- Ventana: `NSPanel` sin bordes, no activable, tres niveles por encima de `mainMenuWindow`, con
+  `constrainFrameRect` anulado para que AppKit no la baje.
+- Tamaño de ventana fijo; la isla se anima dentro. Fuera de la silueta, `ignoresMouseEvents`
+  deja pasar los clics.
+
+Limitaciones:
+
+- Las alas del estado compacto **tapan** parte de la barra de menús junto al notch mientras hay
+  actividad. Sin actividad, la isla mide lo mismo que el notch.
+- No se puede aparecer sobre la pantalla de bloqueo ni garantizar el orden frente a otras
+  utilidades que usen niveles de ventana superiores.
+- Sin notch (monitor externo) se dibuja una cápsula virtual. Se prioriza la pantalla con notch.
+- El ancho calculado puede diferir uno o dos puntos del hueco real: hay un ajuste en Apariencia.
+
+## 2. Arquitectura
+
+```
+Sources/MacIslandCore   Lógica pura: geometría, estados, prioridades, cola, relojes, análisis
+Sources/MacIsland
+  App/                  Arranque, modelo coordinador, ajustes
+  Window/               Panel, posicionamiento y seguimiento del puntero
+  Views/                SwiftUI: compacta, expandida, ampliada
+  Services/             Una clase por integración con el sistema
+  Preferences/          Ventana de preferencias
+Tests/                  Pruebas XCTest de la lógica
+```
+
+Flujo: servicios → `IslandModel` → `PriorityResolver` → `IslandLayout` → vistas.
+Solo hay una actividad principal a la vez, así que los eventos no se superponen.
+
+Prioridad por defecto: críticos, volumen y brillo, notificaciones, portapapeles, batería,
+descargas, temporizador, multimedia. Los críticos van siempre primero; el resto se reordena.
+El tiempo de una notificación solo corre mientras está visible y sin el cursor encima.
+
+Se usa el modo de lenguaje Swift 5. Las animaciones son muelles de SwiftUI; el ecualizador usa
+Core Animation. AVFoundation no se usa: no da acceso a lo que reproducen otras apps.
+
+## 3. Qué se puede y qué no
+
+| Función | Implementación | Límite |
+|---|---|---|
+| Música y Spotify | Notificaciones distribuidas + AppleScript | Mecanismos de cada app, no una API de sistema; una actualización puede cambiarlos |
+| Navegadores y otras apps | Opcional: `media-control`; si no, teclas multimedia | No hay API pública para leer el "En reproducción" ajeno |
+| Portadas | Spotify: URL; Música: AppleScript | Pueden faltar en contenido en streaming |
+| Notificaciones | Propias, Calendario y `macisland://notify` | **No se pueden leer las de otras apps** |
+| Llamadas | No implementado | No hay API pública para detectarlas |
+| Volumen | CoreAudio | Algunas salidas (HDMI) no lo exponen |
+| Brillo | `DisplayServices` (**privada**), desactivado | Solo pantalla integrada |
+| HUD del sistema | No se oculta | No hay forma pública de suprimirlo |
+| Batería | IOKit Power Sources | El tiempo estimado tarda en aparecer |
+| Portapapeles | `NSPasteboard.changeCount` cada 0,7 s | No existe notificación de cambio |
+| Descargas | `URLSession` propia y `NSProgress` publicado | Solo apps que publiquen progreso; pausa solo en las propias |
+
+## 4. APIs privadas (aviso)
+
+1. **Brillo.** `DisplayServicesGetBrightness` y `SetBrightness` cargadas con `dlopen`. Motivo: no
+   hay alternativa pública en Apple Silicon. Desactivado por defecto.
+2. **`media-control`** (proyecto de terceros, no incluido). Accede a MediaRemote, que Apple
+   restringió a partir de macOS 15.4. Desactivado por defecto.
+   Instalación: `brew install media-control`.
+
+Cualquiera de las dos puede romperse con una actualización e impide publicar en la Mac App Store.
+La app tampoco está preparada para el sandbox.
+
+## 5. Seguridad y privacidad
+
+- `macisland://` lo puede invocar cualquier app o web: solo admite avisos (marcados como externos,
+  recortados y limitados a 5 cada 10 s), temporizadores y abrir preferencias. No descarga nada.
+- Descargas solo por https, con nombres saneados y sin sobrescribir archivos.
+- El historial del portapapeles está desactivado, vive en memoria e ignora los tipos marcados
+  como confidenciales o efímeros.
+
+## 6. Rendimiento
+
+Diseño pensado para bajo consumo (**sin medir todavía**): eventos en vez de sondeo para volumen,
+batería y reproducción; un temporizador de un disparo que solo existe si hay algo pendiente.
+Sondeos: portapapeles (0,7 s), brillo (0,4 s, si se activa), calendario (30 s, si se activa) y
+puntero (0,2 s, solo mientras está sobre la isla).
+
+## 7. Pruebas pendientes en el MacBook Air M3
+
+- [ ] La cápsula en reposo no se distingue del notch (probar también otra resolución escalada).
+- [ ] Los clics junto a la isla llegan a la barra de menús y a las ventanas.
+- [ ] Expandir, ampliar y contraer sin saltos ni parpadeos.
+- [ ] Varios escritorios, pantalla completa, monitor externo, tapa cerrada y reposo.
+- [ ] Música y Spotify: datos, portada, controles y arrastre de la barra.
+- [ ] Volumen (teclas, auriculares Bluetooth), cargador y batería baja.
+- [ ] Temporizador que termina con el Mac suspendido.
+- [ ] Descarga propia (pausar, reanudar) y descarga de Safari con el seguimiento activado.
+- [ ] Monitor de Actividad: CPU en reposo y memoria tras varias horas.
+- [ ] Instruments → Leaks tras activar y desactivar cada módulo.
+- [ ] Inicio de sesión con la app en Aplicaciones.

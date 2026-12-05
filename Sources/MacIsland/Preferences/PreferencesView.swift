@@ -1,0 +1,224 @@
+import SwiftUI
+#if canImport(MacIslandCore)
+import MacIslandCore
+#endif
+
+struct PreferencesView: View {
+    @ObservedObject var store: SettingsStore
+    let model: IslandModel
+    @ObservedObject var downloads: DownloadService
+
+    var body: some View {
+        TabView {
+            GeneralPane(store: store).tabItem { Label("General", systemImage: "gearshape") }
+            AppearancePane(store: store).tabItem { Label("Apariencia", systemImage: "paintbrush") }
+            FeaturesPane(store: store, model: model, downloads: downloads)
+                .tabItem { Label("Funcionalidades", systemImage: "square.grid.2x2") }
+            BehaviorPane(store: store).tabItem { Label("Comportamiento", systemImage: "cursorarrow.motionlines") }
+        }
+        .frame(width: 560, height: 560)
+    }
+}
+
+private struct SliderRow: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let format: (Double) -> String
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack {
+                Slider(value: $value, in: range).frame(width: 220)
+                Text(format(value)).monospacedDigit().frame(width: 58, alignment: .trailing)
+            }
+        }
+    }
+}
+
+private struct GeneralPane: View {
+    @ObservedObject var store: SettingsStore
+    @State var launchAtLogin = LoginItem.isEnabled
+    @State var loginError: String?
+
+    var body: some View {
+        Form {
+            Toggle("Activar MacIsland", isOn: $store.prefs.enabled)
+            Toggle("Iniciar al encender el Mac", isOn: Binding(
+                get: { launchAtLogin },
+                set: { wanted in
+                    do {
+                        try LoginItem.set(wanted)
+                        loginError = LoginItem.needsApproval
+                            ? "Aprueba MacIsland en Ajustes del Sistema → General → Ítems de inicio." : nil
+                    } catch {
+                        loginError = "No se pudo cambiar: \(error.localizedDescription)"
+                    }
+                    launchAtLogin = LoginItem.isEnabled
+                }))
+            if let loginError = loginError { Text(loginError).font(.caption).foregroundStyle(.orange) }
+            Toggle("Mostrar la cápsula cuando no hay actividad", isOn: $store.prefs.showIdleCapsule)
+            Toggle("Mostrar la hora en estado compacto", isOn: $store.prefs.showClock)
+            Toggle("Mostrar sobre apps a pantalla completa", isOn: $store.prefs.showInFullScreen)
+            Picker("Al hacer clic en la cápsula", selection: $store.prefs.clickBehavior) {
+                Text("Expandir").tag(ClickBehavior.expand)
+                Text("Abrir la vista ampliada").tag(ClickBehavior.openLarge)
+                Text("Reproducir o pausar").tag(ClickBehavior.playPause)
+            }
+            Button("Restablecer todos los ajustes") { store.reset() }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct AppearancePane: View {
+    @ObservedObject var store: SettingsStore
+
+    var body: some View {
+        Form {
+            Section("Tamaño") {
+                SliderRow(title: "Alas en compacto", value: $store.prefs.compactWing, range: 32...90) { "\(Int($0)) pt" }
+                SliderRow(title: "Ajuste del ancho del notch", value: $store.prefs.notchWidthAdjustment, range: -12...12) {
+                    String(format: "%+.0f pt", $0)
+                }
+                SliderRow(title: "Ancho expandido", value: $store.prefs.expandedWidth, range: 360...520) { "\(Int($0)) pt" }
+                SliderRow(title: "Ancho ampliado", value: $store.prefs.largeWidth, range: 520...700) { "\(Int($0)) pt" }
+            }
+            Section("Estilo") {
+                Picker("Tema", selection: $store.prefs.theme) {
+                    Text("Negro").tag(IslandTheme.black)
+                    Text("Grafito").tag(IslandTheme.graphite)
+                    Text("Cristal").tag(IslandTheme.glass)
+                }
+                SliderRow(title: "Opacidad inferior", value: $store.prefs.backgroundOpacity, range: 0.6...1) { "\(Int($0 * 100)) %" }
+                SliderRow(title: "Radio de esquinas", value: $store.prefs.cornerRadius, range: 14...40) { "\(Int($0)) pt" }
+                SliderRow(title: "Velocidad de animación", value: $store.prefs.animationSpeed, range: 0.5...2) {
+                    String(format: "%.1f×", $0)
+                }
+                Toggle("Sombra al expandirse", isOn: $store.prefs.showShadow)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct FeaturesPane: View {
+    @ObservedObject var store: SettingsStore
+    let model: IslandModel
+    @ObservedObject var downloads: DownloadService
+    @State var link = ""
+
+    var body: some View {
+        Form {
+            Section("Multimedia") {
+                Toggle("Multimedia (Música y Spotify)", isOn: $store.prefs.mediaEnabled)
+                Toggle("Cualquier app, incluidos navegadores (experimental)", isOn: $store.prefs.externalNowPlaying)
+                    .disabled(!store.prefs.mediaEnabled)
+                note(MediaService.externalTool == nil
+                     ? "Requiere la herramienta externa media-control (brew install media-control), que accede a MediaRemote, un framework privado de Apple."
+                     : "media-control detectado. Accede a MediaRemote, un framework privado de Apple: puede dejar de funcionar.")
+            }
+            Section("Notificaciones") {
+                Toggle("Notificaciones", isOn: $store.prefs.notificationsEnabled)
+                Toggle("Avisar de eventos del Calendario", isOn: $store.prefs.calendarAlerts)
+                    .disabled(!store.prefs.notificationsEnabled)
+                note("macOS no permite leer las notificaciones de otras apps. Se muestran las de MacIsland, el Calendario y las enviadas con macisland://notify.")
+                Button("Enviar notificación de prueba") {
+                    model.post(IslandNotification(appName: "MacIsland", title: "Prueba", message: "La isla funciona."))
+                }
+            }
+            Section("Reloj") {
+                Toggle("Temporizador", isOn: $store.prefs.timerEnabled)
+                Toggle("Cronómetro", isOn: $store.prefs.stopwatchEnabled)
+            }
+            Section("Sistema") {
+                Toggle("Batería", isOn: $store.prefs.batteryEnabled)
+                Toggle("Volumen", isOn: $store.prefs.volumeEnabled)
+                Toggle("Brillo (usa una API privada)", isOn: $store.prefs.brightnessEnabled)
+                note("No hay API pública de brillo en Apple Silicon. El indicador del sistema seguirá apareciendo.")
+            }
+            Section("Portapapeles") {
+                Toggle("Indicador al copiar", isOn: $store.prefs.clipboardEnabled)
+                Toggle("Vista previa del texto", isOn: $store.prefs.clipboardPreview).disabled(!store.prefs.clipboardEnabled)
+                Toggle("Historial (solo en memoria)", isOn: $store.prefs.clipboardHistory)
+                    .disabled(!store.prefs.clipboardEnabled || !store.prefs.clipboardPreview)
+                note("La vista previa lee el portapapeles; macOS puede pedirte permiso.")
+            }
+            Section("Descargas") {
+                Toggle("Descargas", isOn: $store.prefs.downloadsEnabled)
+                Toggle("Seguir progresos publicados en la carpeta Descargas", isOn: $store.prefs.watchPublishedDownloads)
+                    .disabled(!store.prefs.downloadsEnabled)
+                HStack {
+                    TextField("https://…", text: $link)
+                    Button("Descargar") { downloads.start(link); if downloads.lastError == nil { link = "" } }
+                        .disabled(link.isEmpty || !store.prefs.downloadsEnabled)
+                }
+                if let error = downloads.lastError { Text(error).font(.caption).foregroundStyle(.orange) }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct BehaviorPane: View {
+    @ObservedObject var store: SettingsStore
+
+    var body: some View {
+        Form {
+            Section("Interacción") {
+                Picker("Al pasar el cursor", selection: $store.prefs.hoverBehavior) {
+                    Text("No hacer nada").tag(HoverBehavior.none)
+                    Text("Resaltar").tag(HoverBehavior.highlight)
+                    Text("Expandir").tag(HoverBehavior.expand)
+                }
+                SliderRow(title: "Retardo al pasar", value: $store.prefs.hoverDelay, range: 0...1.5) { String(format: "%.2f s", $0) }
+                SliderRow(title: "Tiempo antes de contraerse", value: $store.prefs.collapseDelay, range: 0.2...8) {
+                    String(format: "%.1f s", $0)
+                }
+            }
+            Section("Duración") {
+                SliderRow(title: "Notificaciones", value: $store.prefs.notificationDuration, range: 2...20) { "\(Int($0)) s" }
+                SliderRow(title: "Volumen, brillo y copias", value: $store.prefs.hudDuration, range: 0.8...5) {
+                    String(format: "%.1f s", $0)
+                }
+            }
+            Section("Prioridad de los eventos (arriba gana)") {
+                ForEach(Array(store.prefs.priorityOrder.enumerated()), id: \.element) { index, category in
+                    HStack {
+                        Text(title(category))
+                        Spacer()
+                        Button { move(index, -1) } label: { Image(systemName: "chevron.up") }.disabled(index <= 1)
+                        Button { move(index, 1) } label: { Image(systemName: "chevron.down") }
+                            .disabled(index == 0 || index == store.prefs.priorityOrder.count - 1)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func move(_ index: Int, _ offset: Int) {
+        var order = store.prefs.priorityOrder
+        let target = index + offset
+        guard target >= 1, target < order.count, index >= 1 else { return }
+        order.swapAt(index, target)
+        store.prefs.priorityOrder = order
+    }
+
+    private func title(_ c: PriorityCategory) -> String {
+        switch c {
+        case .critical: return "Eventos críticos (siempre primero)"
+        case .system: return "Volumen y brillo"
+        case .notification: return "Notificaciones"
+        case .clipboard: return "Portapapeles"
+        case .battery: return "Batería"
+        case .download: return "Descargas"
+        case .timer: return "Temporizador y cronómetro"
+        case .media: return "Multimedia"
+        }
+    }
+}

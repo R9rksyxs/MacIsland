@@ -27,7 +27,7 @@ public struct IslandNotification: Equatable, Identifiable {
 
 /// Cola con agrupación. El tiempo de una notificación solo corre mientras está visible,
 /// así un aviso de volumen no la "consume" en segundo plano.
-public struct NotificationQueue {
+public struct IslandQueue {
     public private(set) var current: IslandNotification?
     public private(set) var pending: [IslandNotification] = []
     public private(set) var history: [IslandNotification] = []

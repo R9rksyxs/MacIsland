@@ -146,7 +146,7 @@ final class NotificationQueueTests: XCTestCase {
     }
 
     func testGroupingAndOrder() {
-        var q = NotificationQueue(duration: 5)
+        var q = IslandQueue(duration: 5)
         q.push(note("a")); q.push(note("b")); q.push(note("b")); q.push(note("a"))
         XCTAssertEqual(q.current?.count, 2)
         XCTAssertEqual(q.pending.count, 1)
@@ -154,7 +154,7 @@ final class NotificationQueueTests: XCTestCase {
     }
 
     func testTimeOnlyRunsWhileVisible() {
-        var q = NotificationQueue(duration: 5)
+        var q = IslandQueue(duration: 5)
         q.push(note("a"))
         q.elapse(100, visible: false)
         XCTAssertNotNil(q.current)
@@ -163,7 +163,7 @@ final class NotificationQueueTests: XCTestCase {
     }
 
     func testCriticalPreemptsAndPreviousReturns() {
-        var q = NotificationQueue(duration: 5)
+        var q = IslandQueue(duration: 5)
         q.push(note("a")); q.push(note("urgente", critical: true))
         XCTAssertEqual(q.current?.title, "urgente")
         q.dismissCurrent()

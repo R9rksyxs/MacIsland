@@ -32,7 +32,7 @@ final class IslandModel: ObservableObject {
     let alerts = AlertService()
 
     @Published private(set) var machine = IslandStateMachine()
-    @Published private(set) var queue = NotificationQueue()
+    @Published private(set) var queue = IslandQueue()
     @Published private(set) var presentation = Presentation(primary: nil, secondary: nil)
     @Published var notch = NotchGeometry(hasPhysicalNotch: false, width: 180, height: 32, centerX: 0, topY: 0)
     @Published var largeTab = LargeTab.media

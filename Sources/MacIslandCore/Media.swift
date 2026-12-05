@@ -1,6 +1,6 @@
 import Foundation
 
-public enum MediaSource: Equatable {
+public enum MediaSource: Equatable, Sendable {
     case spotify, appleMusic
     case external(bundleID: String)
 

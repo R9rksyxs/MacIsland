@@ -39,12 +39,10 @@ Ese DMG no está notarizado, así que macOS lo bloqueará la primera vez: ve a
 
 | Acción | Resultado |
 |---|---|
-| Pasar el cursor por el notch | Se abre el reproductor de música y vídeo (configurable) |
+| Pasar el cursor por el notch | Se abre el reproductor de música (configurable) |
 | Clic | Expandida; otro clic, vista ampliada |
 | Clic fuera o apartar el cursor | Vuelve a compacta |
 | Deslizar en horizontal en el trackpad (vista ampliada) | Cambia de pestaña |
-| Arrastrar un archivo hacia el notch | Abre la bandeja y la zona AirDrop |
-| Arrastrar un archivo desde la bandeja | Lo copia donde lo sueltes (el original no se toca) |
 | Icono de cápsula en la barra de menús | Temporizadores, preferencias, salir |
 | Abrir la app otra vez | Preferencias |
 
@@ -55,17 +53,19 @@ open "macisland://notify?app=Script&title=Copia%20terminada&message=Todo%20corre
 open "macisland://timer?minutes=10"
 ```
 
-## Vídeos del navegador
+## Playlists
 
-Actívalos en Preferencias → Funcionalidades y permite JavaScript en el navegador:
+En la vista ampliada, pestaña de música, pulsa el icono de lista (arriba a la derecha) para ver tus playlists de
+la app Música: elige una, reproduce todo, en aleatorio o una canción concreta. Música debe estar abierta; MacIsland
+nunca la abre por su cuenta. Spotify no permite consultar tus playlists desde otras apps.
 
-- **Safari:** Ajustes → Avanzado → mostrar funciones para desarrolladores; en Desarrollador, activa
-  «Permitir JavaScript desde eventos de Apple».
-- **Chrome, Brave, Edge:** Ver → Opciones para desarrolladores → Permitir JavaScript desde eventos de Apple.
+## Pantalla de reposo
 
-Se revisan las pestañas de sitios de vídeo conocidos y la pestaña activa, cada 2 s mientras el
-navegador está abierto. Ese ajuste permite a cualquier app con permiso de Automatización ejecutar
-código en tus pestañas: actívalo solo si te compensa.
+Mientras el salvapantallas está activo y suena algo, MacIsland muestra a la derecha la carátula y el título,
+inclinados en 3D hacia el centro, y a la izquierda la letra sincronizada. Las letras vienen de
+[LRCLIB](https://lrclib.net/) (título, artista, álbum y duración se envían solo mientras se muestra) y no existe
+una forma pública de leer las de la app Música. macOS no permite dibujar sobre la pantalla de la contraseña:
+al tocar una tecla o el ratón el salvapantallas se cierra y esto desaparece con él.
 
 ## Gesto de tres dedos
 
@@ -94,7 +94,6 @@ administrador cada vez. Se aplica tanto con batería como con el cargador conect
 | Automatización (Música, Spotify) | Al detectar reproducción | Leer la canción y controlarla |
 | Notificaciones | Primer temporizador | Aviso de respaldo del sistema |
 | Calendario | Al activar los avisos de eventos | Próximos eventos |
-| Escritorio, Documentos, Descargas | Al usar archivos de esas carpetas en la bandeja | Abrirlos y compartirlos |
 | Monitorización de entrada | Solo con la captura avanzada de gestos | Leer los toques del trackpad |
 | Accesibilidad | Al usar teclas multimedia sin reproductor detectado | Enviar play/pausa |
 | Ubicación | Solo al pulsar «Usar mi ubicación» | El tiempo de donde estás |

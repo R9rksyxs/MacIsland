@@ -144,12 +144,6 @@ private struct AppearancePane: View {
                 SliderRow(title: "Ancho ampliado", value: $store.prefs.largeWidth, range: 520...700) { "\(Int($0)) pt" }
             }
             Section("Estilo") {
-                Picker("Tema", selection: $store.prefs.theme) {
-                    Text("Negro").tag(IslandTheme.black)
-                    Text("Grafito").tag(IslandTheme.graphite)
-                    Text("Cristal").tag(IslandTheme.glass)
-                }
-                SliderRow(title: "Opacidad inferior", value: $store.prefs.backgroundOpacity, range: 0.6...1) { "\(Int($0 * 100)) %" }
                 SliderRow(title: "Radio de esquinas", value: $store.prefs.cornerRadius, range: 14...40) { "\(Int($0)) pt" }
                 SliderRow(title: "Velocidad de animación", value: $store.prefs.animationSpeed, range: 0.5...2) {
                     String(format: "%.1f×", $0)
@@ -169,10 +163,7 @@ private struct FeaturesPane: View {
         Form {
             Section("Música y vídeo") {
                 Toggle("Música, Spotify y QuickTime", isOn: $store.prefs.mediaEnabled)
-                Toggle("Vídeos del navegador (YouTube y otros)", isOn: $store.prefs.browserVideo)
-                    .disabled(!store.prefs.mediaEnabled)
-                note("Safari: Ajustes → Avanzado → mostrar funciones para desarrolladores; después, en Desarrollador, activa «Permitir JavaScript desde eventos de Apple». Chrome, Brave y Edge: menú Ver → Opciones para desarrolladores → Permitir JavaScript desde eventos de Apple. Ese ajuste permite a las apps con permiso de Automatización ejecutar código en tus pestañas.")
-                Toggle("Cualquier app, incluidos navegadores (experimental)", isOn: $store.prefs.externalNowPlaying)
+                Toggle("Cualquier otra app (experimental)", isOn: $store.prefs.externalNowPlaying)
                     .disabled(!store.prefs.mediaEnabled)
                 note(MediaService.externalTool == nil
                      ? "Requiere la herramienta externa media-control (brew install media-control), que accede a MediaRemote, un framework privado de Apple."
@@ -186,6 +177,12 @@ private struct FeaturesPane: View {
                 Button("Enviar notificación de prueba") {
                     model.post(IslandNotification(appName: "MacIsland", title: "Prueba", message: "La isla funciona."))
                 }
+            }
+            Section("Pantalla de reposo") {
+                Toggle("Mostrar la canción sobre el salvapantallas", isOn: $store.prefs.sleepScreenEnabled)
+                Toggle("Mostrar la letra", isOn: $store.prefs.sleepLyrics)
+                    .disabled(!store.prefs.sleepScreenEnabled)
+                note("Aparece solo sobre el salvapantallas y mientras suena algo. macOS no permite dibujar sobre la pantalla donde escribes la contraseña. La letra se descarga de lrclib.net, al que se envían el título, el artista, el álbum y la duración mientras se muestra.")
             }
             Section("Reloj") {
                 Toggle("Temporizador", isOn: $store.prefs.timerEnabled)
@@ -201,9 +198,7 @@ private struct FeaturesPane: View {
                 Toggle("Indicador al copiar", isOn: $store.prefs.clipboardEnabled)
                 note("Solo se detecta que has copiado algo; el contenido no se lee.")
             }
-            Section("Archivos y gestos") {
-                Toggle("Bandeja de archivos y AirDrop", isOn: $store.prefs.shelfEnabled)
-                note("La bandeja guarda una referencia: tus archivos no se mueven ni se borran.")
+            Section("Gestos") {
                 Toggle("Cambiar de pestaña deslizando en el trackpad", isOn: $store.prefs.swipeEnabled)
                 note("Si al deslizar con tres dedos macOS cambia de escritorio: Ajustes del Sistema → Trackpad → Más gestos → «Deslizar entre aplicaciones a pantalla completa» → cuatro dedos. Con dos dedos también funciona.")
                 Toggle("Captura avanzada de tres dedos", isOn: $store.prefs.swipeAdvanced)

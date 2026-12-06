@@ -8,10 +8,6 @@ public enum HoverBehavior: String, Codable, CaseIterable {
     case none, highlight, expand
 }
 
-public enum IslandTheme: String, Codable, CaseIterable {
-    case black, graphite, glass
-}
-
 public enum PriorityCategory: String, Codable, CaseIterable {
     case critical, system, notification, clipboard, battery, timer, media
 }
@@ -32,14 +28,11 @@ public struct Preferences: Codable, Equatable {
     public var expandedWidth: Double = 420
     public var largeWidth: Double = 580
     public var animationSpeed: Double = 1.0
-    public var backgroundOpacity: Double = 1.0
     public var cornerRadius: Double = 26
-    public var theme = IslandTheme.black
     public var showShadow = true
 
     // Funcionalidades
     public var mediaEnabled = true
-    public var browserVideo = false          // requiere permitir JavaScript en el navegador
     public var notificationsEnabled = true
     public var timerEnabled = true
     public var stopwatchEnabled = true
@@ -47,8 +40,9 @@ public struct Preferences: Codable, Equatable {
     public var clipboardEnabled = true
     public var volumeEnabled = true
     public var brightnessEnabled = false      // usa una API privada: desactivado por defecto
-    public var shelfEnabled = true
     public var weatherEnabled = true
+    public var sleepScreenEnabled = true      // canción sobre el salvapantallas
+    public var sleepLyrics = true             // descarga la letra de lrclib.net mientras se muestra
     public var swipeEnabled = true
     public var swipeAdvanced = false          // requiere Monitorización de entrada
 
@@ -95,7 +89,6 @@ public struct Preferences: Codable, Equatable {
         p.expandedWidth = clamp(p.expandedWidth, 360, 520)
         p.largeWidth = clamp(p.largeWidth, 520, 700)
         p.animationSpeed = clamp(p.animationSpeed, 0.5, 2)
-        p.backgroundOpacity = clamp(p.backgroundOpacity, 0.6, 1)
         p.cornerRadius = clamp(p.cornerRadius, 14, 40)
         p.collapseDelay = clamp(p.collapseDelay, 0.2, 8)
         p.hoverDelay = clamp(p.hoverDelay, 0, 1.5)

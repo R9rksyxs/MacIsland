@@ -7,7 +7,7 @@ import MacIslandCore
 
 /// Música y vídeo de varias fuentes.
 /// - Música y Spotify: notificaciones distribuidas + AppleScript.
-/// - QuickTime y navegadores (opcional): AppleScript, consultados solo mientras están abiertos.
+/// - QuickTime: AppleScript, consultado solo mientras está abierto.
 /// - Cualquier app: opcionalmente `media-control` (herramienta externa que usa MediaRemote, privado).
 /// - Sin datos: teclas multimedia simuladas (permiso de Accesibilidad).
 @MainActor
@@ -32,7 +32,6 @@ final class MediaService: ObservableObject {
     private var externalBuffer = Data()
     private var enabled = false
     private var wantsExternal = false
-    private var wantsBrowsers = false
     private var generation = 0
 
     static let externalToolPaths = ["/opt/homebrew/bin/media-control", "/usr/local/bin/media-control"]
@@ -40,12 +39,11 @@ final class MediaService: ObservableObject {
         externalToolPaths.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    func configure(enabled: Bool, useExternalTool: Bool, browsers: Bool) {
-        guard enabled != self.enabled || useExternalTool != wantsExternal || browsers != wantsBrowsers else { return }
+    func configure(enabled: Bool, useExternalTool: Bool) {
+        guard enabled != self.enabled || useExternalTool != wantsExternal else { return }
         stop()
         self.enabled = enabled
         wantsExternal = useExternalTool
-        wantsBrowsers = browsers
         if enabled { start() }
     }
 
@@ -166,9 +164,7 @@ final class MediaService: ObservableObject {
 
     // MARK: - Consultas
 
-    private var pollTargets: [MediaSource] {
-        [.quickTime] + (wantsBrowsers ? BrowserMedia.browserIDs.map { MediaSource.browser(bundleID: $0) } : [])
-    }
+    private var pollTargets: [MediaSource] { [.quickTime] }
 
     private func updatePolling() {
         let needed = enabled && external == nil && pollTargets.contains { isRunning($0.bundleID) }
@@ -215,15 +211,9 @@ final class MediaService: ObservableObject {
     }
 
     private func received(_ output: String, from source: MediaSource) {
-        if case .browser(let id) = source {
-            guard let found = BrowserMedia.parse(output, bundleID: id, now: Date()) else { remove(source); return }
-            apply(found.info)
-            loadRemoteArtwork(found.artworkURL, for: found.info)
-        } else {
-            guard let info = MediaParsing.scriptOutput(output, source: source, now: Date()) else { remove(source); return }
-            apply(info)
-            loadArtwork(for: info)
-        }
+        guard let info = MediaParsing.scriptOutput(output, source: source, now: Date()) else { remove(source); return }
+        apply(info)
+        loadArtwork(for: info)
     }
 
     // MARK: - Portadas
@@ -234,11 +224,6 @@ final class MediaService: ObservableObject {
         artCache[info.source] = Art(key: info.trackKey, image: nil, accent: .white)
         publish()
         return true
-    }
-
-    private func loadRemoteArtwork(_ url: URL?, for info: NowPlaying) {
-        guard let url = url, url.scheme == "https", needsArtwork(info) else { return }
-        download(url, source: info.source, key: info.trackKey)
     }
 
     private func download(_ url: URL, source: MediaSource, key: String) {
@@ -297,8 +282,7 @@ final class MediaService: ObservableObject {
         sessions.update(info, now: now)
         sessions.pin(info.source)
         publish()
-        send(info, script: "playpause", external: "toggle-play-pause", key: 16,
-             javaScript: BrowserMedia.toggleJavaScript, quickTime: MediaScripts.quickTimeToggle)
+        send(info, script: "playpause", external: "toggle-play-pause", quickTime: MediaScripts.quickTimeToggle)
     }
 
     func next() { skip(forward: true) }
@@ -311,12 +295,10 @@ final class MediaService: ObservableObject {
             return
         }
         send(info, script: forward ? "next track" : "previous track",
-             external: forward ? "next-track" : "previous-track", key: forward ? 17 : 18,
-             javaScript: nil, quickTime: nil)
+             external: forward ? "next-track" : "previous-track", quickTime: nil)
     }
 
-    private func send(_ info: NowPlaying, script: String, external command: String, key: Int,
-                      javaScript: String?, quickTime: String?) {
+    private func send(_ info: NowPlaying, script: String, external command: String, quickTime: String?) {
         switch info.source {
         case .external:
             runExternal([command])
@@ -325,13 +307,6 @@ final class MediaService: ObservableObject {
         case .quickTime:
             guard let full = quickTime else { return }
             run(full, then: info.source)
-        case .browser(let id):
-            guard let js = javaScript, let page = info.pageURL,
-                  let source = BrowserMedia.controlScript(bundleID: id, pageURL: page, javaScript: js) else {
-                postMediaKey(key)
-                return
-            }
-            run(source, then: info.source)
         }
     }
 
@@ -360,11 +335,6 @@ final class MediaService: ObservableObject {
             run(MediaScripts.tell(info.source, "set player position to \(whole)"), then: info.source)
         case .quickTime:
             run(MediaScripts.quickTimeSeek(whole), then: info.source)
-        case .browser(let id):
-            if let page = info.pageURL,
-               let source = BrowserMedia.controlScript(bundleID: id, pageURL: page, javaScript: BrowserMedia.seekJavaScript(target)) {
-                run(source, then: info.source)
-            }
         }
     }
 
@@ -484,11 +454,12 @@ enum ScriptRunner {
     private static let queue = DispatchQueue(label: "macisland.script", qos: .userInitiated, attributes: .concurrent)
 
     @MainActor
-    static func run(_ source: String, completion: @escaping @MainActor (Result<String, ScriptError>) -> Void) {
+    static func run(_ source: String, timeout: Int = 5,
+                    completion: @escaping @MainActor (Result<String, ScriptError>) -> Void) {
         queue.async {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            process.arguments = ["-e", "with timeout of 5 seconds\n\(source)\nend timeout"]
+            process.arguments = ["-e", "with timeout of \(timeout) seconds\n\(source)\nend timeout"]
             let out = Pipe(), err = Pipe()
             process.standardOutput = out
             process.standardError = err
@@ -517,9 +488,6 @@ enum ScriptRunner {
     private static func message(for errors: String) -> String {
         if errors.contains("(-1743)") {
             return "Permite el control en Ajustes del Sistema → Privacidad y seguridad → Automatización."
-        }
-        if errors.contains("(\(BrowserMedia.javaScriptErrorCode))") {
-            return "Activa «Permitir JavaScript desde eventos de Apple» en tu navegador."
         }
         return "El reproductor no respondió."
     }

@@ -12,7 +12,6 @@ struct LargeView: View {
     @ObservedObject var brightness: BrightnessService
     @ObservedObject var battery: BatteryService
     @ObservedObject var clipboard: ClipboardService
-    @ObservedObject var shelf: ShelfService
     @ObservedObject var pager: PagerState
     let namespace: Namespace.ID
     @Namespace var tabSpace
@@ -58,7 +57,6 @@ struct LargeView: View {
         switch tab {
         case .media: mediaTab
         case .time: TimerPane(timers: timers, showTimer: prefs.timerEnabled, showStopwatch: prefs.stopwatchEnabled)
-        case .files: ShelfPane(shelf: shelf)
         case .weather:
             WeatherPane(weather: model.weather) { model.send(.close); model.openWeatherSettings() }
         case .system: systemTab
@@ -85,6 +83,19 @@ struct LargeView: View {
                 .accessibilityLabel(tab.title)
             }
             Spacer()
+            if selected == .media {
+                let open = model.mediaPage == .library
+                Button { model.toggleLibrary() } label: {
+                    Image(systemName: "music.note.list")
+                        .frame(width: 28, height: 22)
+                        .foregroundStyle(Color.white.opacity(open ? 1 : 0.5))
+                        .background { if open { Capsule().fill(Color.white.opacity(0.17)) } }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .help(open ? "Volver al reproductor" : "Mis playlists")
+                .accessibilityLabel(open ? "Volver al reproductor" : "Mis playlists")
+            }
             Button { model.send(.close); model.openPreferences() } label: {
                 Image(systemName: "gearshape").frame(width: 26, height: 22).contentShape(Rectangle())
             }
@@ -103,7 +114,12 @@ struct LargeView: View {
     // MARK: - Pestañas
 
     @ViewBuilder private var mediaTab: some View {
-        if let info = media.nowPlaying {
+        if model.mediaPage == .library {
+            LibraryPane(library: model.library, accent: Color(nsColor: media.accent)) {
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) { model.mediaPage = .player }
+            }
+            .transition(.opacity)
+        } else if let info = media.nowPlaying {
             MediaStage(media: media, volume: volume, info: info, showVolume: prefs.volumeEnabled, namespace: namespace)
         } else {
             MediaEmptyView(model: model, media: media, large: true)

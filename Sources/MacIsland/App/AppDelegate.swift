@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let store = SettingsStore()
     private var model: IslandModel?
     private var windowController: IslandWindowController?
+    private var sleepScreen: SleepScreenController?
     private var statusItem: NSStatusItem?
     private var preferencesWindow: NSWindow?
     private var pendingURLs: [URL] = []
@@ -22,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.openPreferences = { [weak self] in self?.showPreferences() }
         model.openWeatherSettings = { [weak self] in self?.showWeatherPreferences() }
         windowController = IslandWindowController(model: model, store: store)
+        sleepScreen = SleepScreenController(model: model, store: store)
+        sleepScreen?.start()
         model.start()
         for url in pendingURLs { handle(url) }
         pendingURLs = []
@@ -29,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         model?.stop()
+        sleepScreen?.stop()
         windowController?.stop()
     }
 

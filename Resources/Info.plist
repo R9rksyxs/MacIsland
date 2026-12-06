@@ -10,26 +10,20 @@
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>MacIsland</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.3.0</string>
+    <key>CFBundleShortVersionString</key><string>1.4.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>MacIsland necesita controlar tus reproductores y navegadores para mostrar y manejar la música y los vídeos.</string>
+    <string>MacIsland necesita controlar tus reproductores para mostrar y manejar la música y tus playlists.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
     <string>MacIsland lee tus próximos eventos para avisarte en la isla.</string>
-    <key>NSDownloadsFolderUsageDescription</key>
-    <string>MacIsland abre y comparte los archivos que dejas en su bandeja.</string>
     <key>NSLocationUsageDescription</key>
     <string>MacIsland usa tu ubicación aproximada para mostrarte el tiempo.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>MacIsland usa tu ubicación aproximada para mostrarte el tiempo.</string>
-    <key>NSDesktopFolderUsageDescription</key>
-    <string>MacIsland abre y comparte los archivos que dejas en su bandeja.</string>
-    <key>NSDocumentsFolderUsageDescription</key>
-    <string>MacIsland abre y comparte los archivos que dejas en su bandeja.</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>

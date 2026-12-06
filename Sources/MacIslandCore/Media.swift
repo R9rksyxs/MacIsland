@@ -2,7 +2,6 @@ import Foundation
 
 public enum MediaSource: Hashable, Sendable {
     case spotify, appleMusic, quickTime
-    case browser(bundleID: String)
     case external(bundleID: String)
 
     public var bundleID: String {
@@ -10,7 +9,7 @@ public enum MediaSource: Hashable, Sendable {
         case .spotify: return "com.spotify.client"
         case .appleMusic: return "com.apple.Music"
         case .quickTime: return "com.apple.QuickTimePlayerX"
-        case .browser(let id), .external(let id): return id
+        case .external(let id): return id
         }
     }
 
@@ -18,7 +17,7 @@ public enum MediaSource: Hashable, Sendable {
     public var supportsTrackSkipping: Bool {
         switch self {
         case .spotify, .appleMusic, .external: return true
-        case .quickTime, .browser: return false
+        case .quickTime: return false
         }
     }
 }
@@ -33,12 +32,10 @@ public struct NowPlaying: Equatable, Sendable {
     public var anchorDate: Date
     public var isPlaying: Bool
     public var isVideo: Bool
-    /// Pestaña de origen, para dirigir los controles (solo navegadores).
-    public var pageURL: String?
 
     public init(source: MediaSource, title: String, artist: String, album: String,
                 duration: TimeInterval, position: TimeInterval, date: Date, isPlaying: Bool,
-                isVideo: Bool = false, pageURL: String? = nil) {
+                isVideo: Bool = false) {
         self.source = source
         self.title = title
         self.artist = artist
@@ -48,7 +45,6 @@ public struct NowPlaying: Equatable, Sendable {
         self.anchorDate = date
         self.isPlaying = isPlaying
         self.isVideo = isVideo
-        self.pageURL = pageURL
     }
 
     /// Posición extrapolada, sin consultar de nuevo al reproductor.
@@ -57,7 +53,7 @@ public struct NowPlaying: Equatable, Sendable {
         return duration > 0 ? min(p, duration) : p
     }
 
-    public var trackKey: String { "\(source.bundleID)|\(title)|\(artist)|\(album)|\(pageURL ?? "")" }
+    public var trackKey: String { "\(source.bundleID)|\(title)|\(artist)|\(album)" }
 }
 
 /// Varias fuentes a la vez: gana la que empezó a sonar más tarde, salvo elección del usuario.

@@ -28,8 +28,6 @@ final class IslandWindowController {
     private var cancellables: Set<AnyCancellable> = []
     private var hoverPoll: Timer?
     private let swipes: SwipeController
-    private var dragBaseline = NSPasteboard(name: .drag).changeCount
-    private var incomingDrag = false
 
     init(model: IslandModel, store: SettingsStore) {
         self.model = model
@@ -115,21 +113,6 @@ final class IslandWindowController {
         // Histéresis: cuesta un poco más salir que entrar.
         let inside = NotchGeometry.hit(NSEvent.mouseLocation, in: rect,
                                        slack: model.machine.pointerInside ? 6 : 0)
-        let dragging = NSEvent.pressedMouseButtons & 1 != 0
-        if !dragging { incomingDrag = false }
-        if incomingDrag {
-            // Con un archivo en la mano la zona sensible es más generosa y se abre la bandeja.
-            let zone = model.notch.rect(for: CGSize(width: size.width + 90, height: size.height + 34))
-            if NotchGeometry.hit(NSEvent.mouseLocation, in: zone, slack: 0) {
-                panel.ignoresMouseEvents = false
-                model.openShelf()
-                model.pointer(inside: true)
-                updatePoll(inside: true)
-                return
-            }
-        }
-        // Al sacar un archivo, el resto de la pantalla debe poder recibirlo.
-        if model.shelf.isDraggingOut { panel.ignoresMouseEvents = !inside }
         // Mientras se arrastra (barra de progreso, volumen) no se da la isla por abandonada.
         if !inside && NSEvent.pressedMouseButtons != 0 && model.machine.pointerInside { return }
         panel.ignoresMouseEvents = !inside
@@ -161,26 +144,12 @@ final class IslandWindowController {
             MainActor.assumeIsolated { self?.trackPointer() }
             return event
         }) { monitors.append(m) }
-        if let m = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDragged, handler: { [weak self] _ in
-            MainActor.assumeIsolated { self?.detectFileDrag() }
-        }) { monitors.append(m) }
         if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
-            MainActor.assumeIsolated { self?.dragBaseline = NSPasteboard(name: .drag).changeCount }
             Task { @MainActor in
                 guard let self = self, self.model.state != .compact, !self.model.machine.pointerInside else { return }
                 self.model.send(.clickOutside)
             }
         }) { monitors.append(m) }
-    }
-
-    /// Solo se miran los tipos del portapapeles de arrastre, nunca su contenido.
-    private func detectFileDrag() {
-        guard !incomingDrag, store.prefs.shelfEnabled, !model.shelf.isDraggingOut else { return }
-        let board = NSPasteboard(name: .drag)
-        guard board.changeCount != dragBaseline,
-              board.availableType(from: [.fileURL, .png, .tiff]) != nil else { return }
-        incomingDrag = true
-        trackPointer()
     }
 
     private func installObservers() {

@@ -243,19 +243,14 @@ struct MediaEmptyView: View {
                 .foregroundStyle(LinearGradient(colors: [.pink, .purple, .blue], startPoint: .topLeading, endPoint: .bottomTrailing))
             Text("Nada reproduciéndose").font(.system(size: large ? 17 : 13, weight: .semibold))
             if large {
-                Text("Pon música o un vídeo y aparecerá aquí.")
+                Text("Pon música y aparecerá aquí, o elige una de tus playlists.")
                     .foregroundStyle(Color.white.opacity(0.5))
             }
             HStack(spacing: 8) {
                 appButton("Música", id: "com.apple.Music")
                 appButton("Spotify", id: "com.spotify.client")
-                Button("YouTube") { if let url = URL(string: "https://www.youtube.com") { NSWorkspace.shared.open(url) } }
-                if !model.store.prefs.browserVideo {
-                    Button("Activar vídeos") {
-                        model.store.prefs.browserVideo = true
-                        model.send(.close)
-                        model.openPreferences()
-                    }
+                Button("Mis playlists") {
+                    if large { model.toggleLibrary() } else { model.mediaPage = .library; model.openLarge(.media) }
                 }
             }
             .buttonStyle(IslandButtonStyle())

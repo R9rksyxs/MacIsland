@@ -50,7 +50,9 @@ Core Animation. AVFoundation no se usa: no da acceso a lo que reproducen otras a
 |---|---|---|
 | Música y Spotify | Notificaciones distribuidas + AppleScript | Mecanismos de cada app, no una API de sistema; una actualización puede cambiarlos |
 | QuickTime Player | AppleScript cada 2 s mientras está abierto | Solo el documento en primer plano |
-| Vídeo en Safari, Chrome, Brave, Edge | Opcional: AppleScript + JavaScript fijo sobre `<video>`/`<audio>` | El usuario debe permitirlo en el navegador; no ve reproductores dentro de iframes |
+| Playlists de Música | AppleScript (`user playlist`, `persistent ID`); identificador validado antes de interpolarlo | Solo Apple Music; Spotify no ofrece equivalente público. Máximo 200 canciones por playlist |
+| Pantalla de reposo | Panel a `screenSaverWindow + 1` (nivel que Apple documenta para ello); `NSWorkspace` y avisos `com.apple.screensaver.didstart/didstop` | Los avisos no están documentados. Nada puede dibujar sobre la ventana de inicio de sesión (contraseña) |
+| Letras | LRCLIB por https (`/api/get`, con `/api/search` de respaldo) | Servicio de terceros; la app Música no expone las suyas. Se consulta solo con el salvapantallas activo |
 | Otras apps | Opcional: `media-control`; si no, teclas multimedia | No hay API pública para leer el "En reproducción" ajeno |
 | Portadas | Spotify: URL; Música: AppleScript | Pueden faltar en contenido en streaming |
 | Notificaciones | Propias, Calendario y `macisland://notify` | **No se pueden leer las de otras apps** |
@@ -62,9 +64,6 @@ Core Animation. AVFoundation no se usa: no da acceso a lo que reproducen otras a
 | Portapapeles | `NSPasteboard.changeCount` cada 0,7 s | No existe notificación de cambio |
 | El tiempo | Open-Meteo por https, cada 30 min; ciudad o CoreLocation | Uso no comercial; WeatherKit requiere el programa de pago |
 | Ahorro de batería | Estado con `ProcessInfo`; cambio con `pmset -a lowpowermode` vía `osascript` | Pide administrador cada vez; no hay API pública |
-| Bandeja de archivos | Marcadores a los originales; arrastre de SwiftUI y AppKit | Las promesas de archivo (p. ej. fotos de la app Fotos) pueden no aceptarse |
-| AirDrop | `NSSharingService` | El destinatario se elige siempre en la ventana del sistema |
-| Abrir la bandeja al arrastrar | Monitor global + tipos del portapapeles de arrastre | No se lee el contenido hasta que sueltas |
 | Gesto de dos y tres dedos | Eventos de scroll y `NSTouch`; opcional, `CGEventTap` de solo escucha | macOS puede quedarse con el gesto de tres dedos |
 
 ## 4. APIs privadas (aviso)
@@ -82,7 +81,7 @@ La app tampoco está preparada para el sandbox.
 
 - `macisland://` lo puede invocar cualquier app o web: solo admite avisos (marcados como externos,
   recortados y limitados a 5 cada 10 s), temporizadores y abrir preferencias. No descarga nada.
-- La bandeja nunca mueve ni borra originales; solo elimina las copias de imágenes que ella misma creó.
+- Las letras envían a lrclib.net título, artista, álbum y duración, solo con el salvapantallas activo y si la opción está encendida.
 - El portapapeles solo se vigila por tipos: no se lee su contenido y se ignoran los marcados como confidenciales.
 - El tiempo solo hace peticiones tras elegir ciudad o ubicación; las coordenadas se redondean a dos decimales.
 
@@ -90,7 +89,7 @@ La app tampoco está preparada para el sandbox.
 
 Diseño pensado para bajo consumo (**sin medir todavía**): eventos en vez de sondeo para volumen,
 batería y reproducción; un temporizador de un disparo que solo existe si hay algo pendiente.
-Sondeos: QuickTime y navegadores (2 s, solo si están abiertos), portapapeles (0,7 s), brillo (0,4 s, si se activa), calendario (30 s, si se activa) y
+Sondeos: QuickTime (2 s, solo si está abierto), portapapeles (0,7 s), brillo (0,4 s, si se activa), calendario (30 s, si se activa) y
 puntero (0,2 s, solo mientras está sobre la isla).
 
 ## 7. Pruebas pendientes en el MacBook Air M3
@@ -102,8 +101,8 @@ puntero (0,2 s, solo mientras está sobre la isla).
 - [ ] Música y Spotify: datos, portada, controles y arrastre de la barra.
 - [ ] Volumen (teclas, auriculares Bluetooth), cargador y batería baja.
 - [ ] Temporizador que termina con el Mac suspendido.
-- [ ] Bandeja: arrastrar dentro desde Finder y Safari, sacar a Finder y a Mail, reiniciar la app.
-- [ ] AirDrop: soltar un archivo, y arrastrar uno de la bandeja a la zona.
+- [ ] Playlists: abrir la lista, elegir una, reproducir, aleatorio y una canción suelta.
+- [ ] Salvapantallas con música: aparecen carátula 3D y letra, y se van al tocar una tecla. Probar también con la pantalla bloqueada.
 - [ ] Deslizar con dos y tres dedos, con y sin captura avanzada.
 - [ ] Pasar el cursor por el notch: no aparece ningún bloque antes de abrirse.
 - [ ] Monitor de Actividad: CPU en reposo y memoria tras varias horas.

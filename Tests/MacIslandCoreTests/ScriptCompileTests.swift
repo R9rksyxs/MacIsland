@@ -22,22 +22,21 @@ final class ScriptCompileTests: XCTestCase {
         XCTAssertEqual(process.terminationStatus, 0, message)
     }
 
-    private func compileBrowser(_ id: String, path: String) throws {
-        try compile(BrowserMedia.probeScript(bundleID: id), requires: path)
-        let control = try XCTUnwrap(BrowserMedia.controlScript(
-            bundleID: id, pageURL: "https://www.youtube.com/watch?v=a", javaScript: BrowserMedia.toggleJavaScript))
-        try compile(control, requires: path)
-    }
-
-    func testSafari() throws { try compileBrowser("com.apple.Safari", path: "/Applications/Safari.app") }
-    func testChrome() throws { try compileBrowser("com.google.Chrome", path: "/Applications/Google Chrome.app") }
-    func testEdge() throws { try compileBrowser("com.microsoft.edgemac", path: "/Applications/Microsoft Edge.app") }
-
     func testQuickTime() throws {
         let path = "/System/Applications/QuickTime Player.app"
         try compile(try XCTUnwrap(MediaScripts.status(.quickTime)), requires: path)
         try compile(MediaScripts.quickTimeToggle, requires: path)
         try compile(MediaScripts.quickTimeSeek(5), requires: path)
+    }
+
+    func testPlaylists() throws {
+        let path = "/System/Applications/Music.app"
+        let id = "0123456789ABCDEF"
+        try compile(MusicLibrary.playlistsScript, requires: path)
+        try compile(try XCTUnwrap(MusicLibrary.tracksScript(playlistID: id)), requires: path)
+        try compile(try XCTUnwrap(MusicLibrary.playScript(playlistID: id, shuffle: true)), requires: path)
+        try compile(try XCTUnwrap(MusicLibrary.playScript(playlistID: id, shuffle: false)), requires: path)
+        try compile(try XCTUnwrap(MusicLibrary.playTrackScript(playlistID: id, index: 3)), requires: path)
     }
 
     func testLowPowerMode() throws {

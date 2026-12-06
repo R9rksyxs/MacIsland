@@ -27,8 +27,6 @@ public enum MediaScripts {
                 return s & sep & (name of d) & sep & "" & sep & "" & sep & ((duration of d) as text) & sep & ((current time of d) as text)
             end tell
             """
-        case .browser(let id):
-            return BrowserMedia.probeScript(bundleID: id)
         case .external:
             return nil
         }

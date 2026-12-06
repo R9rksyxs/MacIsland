@@ -5,14 +5,15 @@ import Combine
 import MacIslandCore
 #endif
 
+enum MediaPage { case player, library }
+
 enum LargeTab: String, CaseIterable, Identifiable {
-    case media, time, files, weather, system
+    case media, time, weather, system
     var id: String { rawValue }
     var title: String {
         switch self {
         case .media: return "Música y vídeo"
         case .time: return "Temporizador"
-        case .files: return "Archivos"
         case .weather: return "El tiempo"
         case .system: return "Sistema"
         }
@@ -22,7 +23,6 @@ enum LargeTab: String, CaseIterable, Identifiable {
         case .media: return "music.note"
         case .time: return "timer"
         case .weather: return "cloud.sun"
-        case .files: return "tray.full"
         case .system: return "slider.horizontal.3"
         }
     }
@@ -44,8 +44,8 @@ final class IslandModel: ObservableObject {
     let brightness = BrightnessService()
     let battery = BatteryService()
     let clipboard = ClipboardService()
-    let shelf = ShelfService()
     let weather = WeatherService()
+    let library = MusicLibraryService()
     let pager = PagerState()
     let alerts = AlertService()
 
@@ -55,6 +55,7 @@ final class IslandModel: ObservableObject {
     @Published private(set) var presentation = Presentation(primary: nil, secondary: nil)
     @Published var notch = NotchGeometry(hasPhysicalNotch: false, width: 180, height: 32, centerX: 0, topY: 0)
     @Published var largeTab = LargeTab.media
+    @Published var mediaPage = MediaPage.player
 
     var openPreferences: () -> Void = {}
     var openWeatherSettings: () -> Void = {}
@@ -127,7 +128,7 @@ final class IslandModel: ObservableObject {
     private func apply(_ p: Preferences) {
         let on = p.enabled
         queue.duration = p.notificationDuration
-        media.configure(enabled: on && p.mediaEnabled, useExternalTool: p.externalNowPlaying, browsers: p.browserVideo)
+        media.configure(enabled: on && p.mediaEnabled, useExternalTool: p.externalNowPlaying)
         on && p.volumeEnabled ? volume.start() : volume.stop()
         on && p.brightnessEnabled ? brightness.start() : brightness.stop()
         on && p.batteryEnabled ? battery.start() : battery.stop()
@@ -152,6 +153,7 @@ final class IslandModel: ObservableObject {
         let before = machine.state
         machine = next
         if next.state == .large && before != .large && event != .openLarge { largeTab = .media }
+        if before == .large && next.state != .large { mediaPage = .player }
         if before == .compact && next.state != .compact {
             largeTab = event == .openLarge ? largeTab : .media
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
@@ -197,7 +199,6 @@ final class IslandModel: ObservableObject {
             switch $0 {
             case .media: return p.mediaEnabled
             case .time: return p.timerEnabled || p.stopwatchEnabled
-            case .files: return p.shelfEnabled
             case .weather: return p.weatherEnabled
             case .system: return true
             }
@@ -205,6 +206,12 @@ final class IslandModel: ObservableObject {
     }
 
     var selectedTab: LargeTab { tabs.contains(largeTab) ? largeTab : (tabs.first ?? .system) }
+
+    func toggleLibrary() {
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+            mediaPage = mediaPage == .library ? .player : .library
+        }
+    }
 
     func selectTab(_ tab: LargeTab) {
         withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
@@ -233,12 +240,6 @@ final class IslandModel: ObservableObject {
             // Desde el reproductor, deslizar abre directamente la pestaña siguiente.
             openLarge(list[target])
         }
-    }
-
-    /// Alguien arrastra un archivo hacia el notch.
-    func openShelf() {
-        guard store.prefs.enabled, store.prefs.shelfEnabled, !(state == .large && selectedTab == .files) else { return }
-        if state == .large { selectTab(.files) } else { openLarge(.files) }
     }
 
     func dismissNotification() {

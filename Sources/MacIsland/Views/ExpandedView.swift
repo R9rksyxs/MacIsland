@@ -11,7 +11,6 @@ struct ExpandedView: View {
     @ObservedObject var brightness: BrightnessService
     @ObservedObject var battery: BatteryService
     @ObservedObject var clipboard: ClipboardService
-    @ObservedObject var shelf: ShelfService
     let namespace: Namespace.ID
 
     var body: some View {
@@ -45,16 +44,8 @@ struct ExpandedView: View {
                 }
             }
             .padding(.leading, 16)
-            if model.store.prefs.weatherEnabled && !timers.isCountdownActive && shelf.items.isEmpty {
+            if model.store.prefs.weatherEnabled && !timers.isCountdownActive {
                 WeatherChip(weather: model.weather) { model.openLarge(.weather) }.padding(.leading, 8)
-            }
-            if model.store.prefs.shelfEnabled && !shelf.items.isEmpty {
-                Button { model.openLarge(.files) } label: {
-                    Label("\(shelf.items.count)", systemImage: "tray.full.fill").monospacedDigit()
-                }
-                .buttonStyle(PressStyle())
-                .accessibilityLabel("Abrir la bandeja")
-                .padding(.leading, 8)
             }
             Spacer()
             status

@@ -103,29 +103,8 @@ struct IslandRootView: View {
         .animation(spring, value: model.state)
     }
 
-    /// La franja del notch es siempre negro puro; el tema solo afecta a lo que crece por debajo.
-    @ViewBuilder private var background: some View {
-        if model.state == .compact {
-            Color.black
-        } else {
-            let opacity = store.prefs.backgroundOpacity
-            VStack(spacing: 0) {
-                Color.black.frame(height: model.notch.height)
-                switch store.prefs.theme {
-                case .black:
-                    LinearGradient(colors: [.black, .black.opacity(opacity)], startPoint: .top, endPoint: .bottom)
-                case .graphite:
-                    LinearGradient(colors: [.black, Color(white: 0.13).opacity(opacity)], startPoint: .top, endPoint: .bottom)
-                case .glass:
-                    ZStack {
-                        Rectangle().fill(.ultraThinMaterial)
-                        LinearGradient(colors: [.black, .black.opacity(min(opacity, 0.75))],
-                                       startPoint: .top, endPoint: .bottom)
-                    }
-                }
-            }
-        }
-    }
+    /// Negro puro (#000) y opaco, igual que el notch físico: no se nota dónde acaba él y empieza la isla.
+    private var background: some View { Color.black }
 
     /// Cada contenido se maqueta con su tamaño final: el texto no se recoloca mientras la isla crece.
     @ViewBuilder private var content: some View {
@@ -140,13 +119,13 @@ struct IslandRootView: View {
         case .expanded:
             ExpandedView(model: model, media: model.media, timers: model.timers, volume: model.volume,
                          brightness: model.brightness, battery: model.battery,
-                         clipboard: model.clipboard, shelf: model.shelf, namespace: namespace)
+                         clipboard: model.clipboard, namespace: namespace)
                 .frame(width: contentSize(.expanded).width, height: contentSize(.expanded).height, alignment: .top)
                 .transition(transition)
         case .large:
             LargeView(model: model, media: model.media, timers: model.timers, volume: model.volume,
                       brightness: model.brightness, battery: model.battery,
-                      clipboard: model.clipboard, shelf: model.shelf, pager: model.pager,
+                      clipboard: model.clipboard, pager: model.pager,
                       namespace: namespace)
                 .frame(width: contentSize(.large).width, height: contentSize(.large).height, alignment: .top)
                 .transition(transition)

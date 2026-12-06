@@ -59,15 +59,15 @@ public enum MusicLibrary {
             set n to count of tracks of p
             if n is 0 then return ""
             if n > \(maxTracks) then set n to \(maxTracks)
-            set names to name of (tracks 1 thru n of p)
-            set artists to artist of (tracks 1 thru n of p)
-            if class of names is not list then set names to {names}
-            if class of artists is not list then set artists to {artists}
+            set titleList to name of (tracks 1 thru n of p)
+            set artistList to artist of (tracks 1 thru n of p)
+            if class of titleList is not list then set titleList to {titleList}
+            if class of artistList is not list then set artistList to {artistList}
             set sep to character id 31
             set rec to character id 30
             set out to ""
             repeat with i from 1 to n
-                set out to out & (item i of names) & sep & (item i of artists) & rec
+                set out to out & (item i of titleList) & sep & (item i of artistList) & rec
             end repeat
             return out
         end tell

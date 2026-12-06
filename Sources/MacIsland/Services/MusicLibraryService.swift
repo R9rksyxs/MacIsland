@@ -15,7 +15,7 @@ final class MusicLibraryService: ObservableObject {
     @Published private(set) var message: String?
     @Published private(set) var musicRunning = false
 
-    private static let musicID = MediaSource.appleMusic.bundleID
+    private nonisolated static let musicID = MediaSource.appleMusic.bundleID
     private var loadedAt = Date.distantPast
     private var trackToken = 0
     private var wantsLibrary = false

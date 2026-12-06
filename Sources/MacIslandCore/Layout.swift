@@ -53,8 +53,9 @@ public struct IslandLayout: Equatable {
         switch p.primary {
         case nil: return prefs.showClock ? max(base, 52) : 0
         // Música y reloj pueden quedarse mucho rato: lo justo para la carátula o "00:00".
-        case .media: return p.secondary == .timer || p.secondary == .stopwatch ? max(base, 44) : base
-        case .timer, .stopwatch: return max(base, 44)
+        case .media:
+            return p.secondary == .timer || p.secondary == .stopwatch || p.secondary == .pomodoro ? max(base, 44) : base
+        case .timer, .stopwatch, .pomodoro: return max(base, 44)
         case .volume, .brightness: return max(base, 90)
         case .clipboard: return max(base, 76)
         case .battery: return max(base, 60)

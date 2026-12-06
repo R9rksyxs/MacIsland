@@ -17,11 +17,14 @@ public struct MusicTrackItem: Equatable, Identifiable, Sendable {
     public var id: Int
     public var title: String
     public var artist: String
+    /// Identificador persistente de la pista en Música; permite reproducirla aunque cambie su posición.
+    public var persistentID: String?
 
-    public init(id: Int, title: String, artist: String) {
+    public init(id: Int, title: String, artist: String, persistentID: String? = nil) {
         self.id = id
         self.title = title
         self.artist = artist
+        self.persistentID = persistentID
     }
 }
 
@@ -31,6 +34,8 @@ public enum MusicLibrary {
     public static let fieldSeparator: Character = "\u{1F}"
     public static let recordSeparator: Character = "\u{1E}"
     public static let maxTracks = 200
+    public static let maxSearchResults = 100
+    public static let maxQueryLength = 60
 
     private static let app = "com.apple.Music"
 
@@ -61,15 +66,91 @@ public enum MusicLibrary {
             if n > \(maxTracks) then set n to \(maxTracks)
             set titleList to name of (tracks 1 thru n of p)
             set artistList to artist of (tracks 1 thru n of p)
+            set idList to persistent ID of (tracks 1 thru n of p)
             if class of titleList is not list then set titleList to {titleList}
             if class of artistList is not list then set artistList to {artistList}
+            if class of idList is not list then set idList to {idList}
             set sep to character id 31
             set rec to character id 30
             set out to ""
             repeat with i from 1 to n
-                set out to out & (item i of titleList) & sep & (item i of artistList) & rec
+                set out to out & (item i of titleList) & sep & (item i of artistList) & sep & (item i of idList) & rec
             end repeat
             return out
+        end tell
+        """
+    }
+
+    // MARK: - Búsqueda
+
+    /// Quita lo que no sea texto visible y limita la longitud.
+    public static func cleanQuery(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }
+        let text = String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(text.prefix(maxQueryLength))
+    }
+
+    /// Sin mayúsculas ni tildes, para comparar «Canción» con «cancion».
+    public static func normalize(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+    }
+
+    /// Todas las palabras de la búsqueda deben aparecer en el título o en el artista.
+    public static func matches(_ track: MusicTrackItem, query: String) -> Bool {
+        let tokens = normalize(cleanQuery(query)).split(whereSeparator: { $0.isWhitespace })
+        guard !tokens.isEmpty else { return true }
+        let haystack = normalize(track.title + " " + track.artist)
+        return tokens.allSatisfy { haystack.contains($0) }
+    }
+
+    public static func filter(_ tracks: [MusicTrackItem], query: String) -> [MusicTrackItem] {
+        cleanQuery(query).isEmpty ? tracks : tracks.filter { matches($0, query: query) }
+    }
+
+    /// Literal de AppleScript: se escapan la barra y las comillas, así que el texto no puede salirse de él.
+    public static func literal(_ text: String) -> String {
+        "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    }
+
+    /// Palabra más larga de la búsqueda: Música filtra con ella y el resto se afina aquí.
+    public static func searchKey(_ query: String) -> String? {
+        cleanQuery(query).split(whereSeparator: { $0.isWhitespace }).map(String.init)
+            .max { $0.count < $1.count }
+    }
+
+    /// Busca en toda la playlist, también más allá de las primeras `maxTracks` pistas.
+    public static func searchScript(playlistID id: String, query: String) -> String? {
+        guard isValid(id: id), let key = searchKey(query) else { return nil }
+        return """
+        tell application id "\(app)"
+            set p to first user playlist whose persistent ID is "\(id)"
+            set hitList to (every track of p whose name contains \(literal(key)) or artist contains \(literal(key)))
+            set n to count of hitList
+            if n is 0 then return ""
+            if n > \(maxSearchResults) then set n to \(maxSearchResults)
+            set titleList to name of (items 1 thru n of hitList)
+            set artistList to artist of (items 1 thru n of hitList)
+            set idList to persistent ID of (items 1 thru n of hitList)
+            if class of titleList is not list then set titleList to {titleList}
+            if class of artistList is not list then set artistList to {artistList}
+            if class of idList is not list then set idList to {idList}
+            set sep to character id 31
+            set rec to character id 30
+            set out to ""
+            repeat with i from 1 to n
+                set out to out & (item i of titleList) & sep & (item i of artistList) & sep & (item i of idList) & rec
+            end repeat
+            return out
+        end tell
+        """
+    }
+
+    public static func playTrackScript(playlistID id: String, trackID: String) -> String? {
+        guard isValid(id: id), isValid(id: trackID) else { return nil }
+        return """
+        tell application id "\(app)"
+            set p to first user playlist whose persistent ID is "\(id)"
+            play (first track of p whose persistent ID is "\(trackID)")
         end tell
         """
     }
@@ -105,7 +186,8 @@ public enum MusicLibrary {
     public static func parseTracks(_ output: String) -> [MusicTrackItem] {
         records(output).enumerated().compactMap { offset, fields in
             guard let title = fields.first, !title.isEmpty else { return nil }
-            return MusicTrackItem(id: offset + 1, title: title, artist: fields.count > 1 ? fields[1] : "")
+            let pid = fields.count > 2 && isValid(id: fields[2]) ? fields[2] : nil
+            return MusicTrackItem(id: offset + 1, title: title, artist: fields.count > 1 ? fields[1] : "", persistentID: pid)
         }
     }
 

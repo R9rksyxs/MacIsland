@@ -86,6 +86,8 @@ struct ExpandedView: View {
         } else if model.store.prefs.mediaEnabled, let info = media.nowPlaying {
             MediaHero(media: media, info: info, namespace: namespace)
                 .transition(.opacity)
+        } else if model.pomodoro.isActive {
+            PomodoroCard(service: model.pomodoro) { model.openLarge(.pomodoro) }
         } else if timers.isCountdownActive || timers.stopwatch.isActive {
             TimerCard(timers: timers)
         } else if model.store.prefs.mediaEnabled {
@@ -146,6 +148,39 @@ struct TimerCard: View {
                         IconButton(symbol: "arrow.counterclockwise", label: "Reiniciar") { timers.resetStopwatch() }
                     }
                 }
+            }
+        }
+    }
+}
+
+/// Resumen del Pomodoro en la isla expandida.
+struct PomodoroCard: View {
+    @ObservedObject var service: PomodoroService
+    let open: () -> Void
+
+    var body: some View {
+        let state = service.state
+        let tint = state.phase.tint
+        TimelineView(.periodic(from: .now, by: 0.1)) { context in
+            HStack(spacing: 14) {
+                Button(action: open) {
+                    ProgressRing(progress: state.progress(at: context.date, config: service.config), tint: tint) {
+                        Image(systemName: state.phase.symbol).font(.system(size: 13)).foregroundStyle(tint)
+                    }
+                    .frame(width: 38, height: 38)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(Format.time(state.remaining(at: context.date, config: service.config), roundUp: true))
+                        .font(.system(size: 28, weight: .medium, design: .rounded)).monospacedDigit()
+                    Text("\(state.phase.title) · ronda \(state.round) de \(service.config.sanitized().rounds)")
+                        .font(.system(size: 10.5)).foregroundStyle(Color.white.opacity(0.5))
+                }
+                Spacer()
+                IconButton(symbol: state.run == .running ? "pause.fill" : "play.fill",
+                           label: "Pausar o reanudar", prominent: true) { service.toggle() }
+                IconButton(symbol: "forward.end.fill", label: "Saltar a la fase siguiente") { service.skip() }
             }
         }
     }

@@ -1,7 +1,7 @@
 import Foundation
 
 public enum ActivityKind: String, Equatable {
-    case criticalAlert, volume, brightness, notification, clipboard, battery, timer, stopwatch, media
+    case criticalAlert, volume, brightness, notification, clipboard, battery, timer, stopwatch, pomodoro, media
 
     public var category: PriorityCategory {
         switch self {
@@ -10,7 +10,7 @@ public enum ActivityKind: String, Equatable {
         case .notification: return .notification
         case .clipboard: return .clipboard
         case .battery: return .battery
-        case .timer, .stopwatch: return .timer
+        case .timer, .stopwatch, .pomodoro: return .timer
         case .media: return .media
         }
     }

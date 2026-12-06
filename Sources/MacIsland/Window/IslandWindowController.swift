@@ -7,7 +7,9 @@ import MacIslandCore
 
 /// Panel sin bordes que puede ocupar la franja del notch.
 final class IslandPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
+    /// Solo es ventana clave mientras se escribe una búsqueda: así no le quita el foco a otras apps.
+    var allowsKey = false
+    override var canBecomeKey: Bool { allowsKey }
     override var canBecomeMain: Bool { false }
 
     /// AppKit empuja las ventanas por debajo de la barra de menús; aquí se evita.
@@ -52,6 +54,7 @@ final class IslandWindowController {
         host.allowedTouchTypes = [.indirect]      // toques del trackpad para el gesto de tres dedos
         panel.contentView = host
 
+        model.keyboardHandler = { [weak self] on in self?.setKeyboard(on) ?? false }
         installMonitors()
         installObservers()
         swipes.install()
@@ -116,8 +119,28 @@ final class IslandWindowController {
         // Mientras se arrastra (barra de progreso, volumen) no se da la isla por abandonada.
         if !inside && NSEvent.pressedMouseButtons != 0 && model.machine.pointerInside { return }
         panel.ignoresMouseEvents = !inside
-        model.pointer(inside: inside)
-        updatePoll(inside: inside)
+        // Mientras se escribe, la isla no se contrae aunque el cursor salga.
+        model.pointer(inside: inside || model.typing)
+        updatePoll(inside: inside || model.typing)
+    }
+
+    private func setKeyboard(_ on: Bool) -> Bool {
+        if on {
+            panel.allowsKey = true
+            panel.makeKey()
+            guard panel.isKeyWindow else { panel.allowsKey = false; return false }
+            return true
+        }
+        let wasKey = panel.isKeyWindow
+        panel.allowsKey = false
+        if wasKey {
+            panel.makeFirstResponder(nil)
+            // Cerrar y volver a mostrar es lo que hace que la ventana suelte el teclado.
+            panel.orderOut(nil)
+            if store.prefs.enabled { panel.orderFrontRegardless() }
+        }
+        trackPointer()
+        return true
     }
 
     /// Red de seguridad: si se pierde un evento de salida, se detecta sondeando solo mientras está dentro.
@@ -146,7 +169,10 @@ final class IslandWindowController {
         }) { monitors.append(m) }
         if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
             Task { @MainActor in
-                guard let self = self, self.model.state != .compact, !self.model.machine.pointerInside else { return }
+                guard let self = self else { return }
+                // Un clic fuera termina la escritura y devuelve el teclado a la app que lo tenía.
+                if self.model.typing { self.model.setTyping(false) }
+                guard self.model.state != .compact, !self.model.machine.pointerInside else { return }
                 self.model.send(.clickOutside)
             }
         }) { monitors.append(m) }

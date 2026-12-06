@@ -49,6 +49,8 @@ struct CompactView: View {
                 .matchedGeometryEffect(id: "artwork", in: namespace)
         case .timer: Image(systemName: "timer").foregroundStyle(.orange)
         case .stopwatch: Image(systemName: "stopwatch").foregroundStyle(.yellow)
+        case .pomodoro:
+            PomodoroGlyph(service: model.pomodoro)
         case .volume: Image(systemName: volume.symbolName)
         case .brightness: Image(systemName: "sun.max.fill")
         case .clipboard: Image(systemName: clipboard.latest?.symbol ?? "doc.on.clipboard")
@@ -69,10 +71,12 @@ struct CompactView: View {
         switch model.presentation.primary {
         case .media:
             if model.presentation.secondary == .timer { countdownText }
+            else if model.presentation.secondary == .pomodoro { pomodoroText }
             else if model.presentation.secondary == .stopwatch { stopwatchText }
             else { EqualizerView(playing: media.nowPlaying?.isPlaying ?? false, tint: media.accent).frame(width: 16, height: 13) }
         case .timer: countdownText
         case .stopwatch: stopwatchText
+        case .pomodoro: pomodoroText
         case .volume: LevelBar(value: volume.muted ? 0 : volume.level).padding(.horizontal, 14)
         case .brightness: LevelBar(value: brightness.level, tint: .yellow).padding(.horizontal, 14)
         case .clipboard: Text("Copiado")
@@ -91,12 +95,29 @@ struct CompactView: View {
         }
     }
 
+    private var pomodoroText: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            let state = model.pomodoro.state
+            Text(Format.time(state.remaining(at: context.date, config: model.pomodoro.config), roundUp: true))
+                .monospacedDigit().foregroundStyle(state.phase.tint)
+                .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 2)
+        }
+    }
+
     private var stopwatchText: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
             Text(Format.time(timers.stopwatch.elapsed(at: context.date)))
                 .monospacedDigit().foregroundStyle(.yellow)
                 .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 2)
         }
+    }
+}
+
+struct PomodoroGlyph: View {
+    @ObservedObject var service: PomodoroService
+
+    var body: some View {
+        Image(systemName: service.state.phase.symbol).foregroundStyle(service.state.phase.tint)
     }
 }
 

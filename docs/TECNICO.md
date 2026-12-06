@@ -50,7 +50,9 @@ Core Animation. AVFoundation no se usa: no da acceso a lo que reproducen otras a
 |---|---|---|
 | Música y Spotify | Notificaciones distribuidas + AppleScript | Mecanismos de cada app, no una API de sistema; una actualización puede cambiarlos |
 | QuickTime Player | AppleScript cada 2 s mientras está abierto | Solo el documento en primer plano |
-| Playlists de Música | AppleScript (`user playlist`, `persistent ID`); identificador validado antes de interpolarlo | Solo Apple Music; Spotify no ofrece equivalente público. Máximo 200 canciones por playlist |
+| Playlists de Música | AppleScript (`user playlist`, `persistent ID`); identificador validado antes de interpolarlo | Solo Apple Music; Spotify no ofrece equivalente público. Se cargan 200 canciones por playlist; el buscador consulta la playlist entera (máx. 100 resultados) con la palabra más larga y afina localmente |
+| Teclado para el buscador | `NSPanel` que solo es ventana clave mientras se escribe (`canBecomeKey` bajo demanda) | Sin verificar en un Mac real: si macOS no concede el teclado a un panel no activante, se avisa en la isla |
+| Pomodoro | Lógica propia con fechas absolutas (`Pomodoro`) y notificación del sistema de respaldo | Ninguna |
 | Pantalla de reposo | Panel a `screenSaverWindow + 1` (nivel que Apple documenta para ello); `NSWorkspace` y avisos `com.apple.screensaver.didstart/didstop` | Los avisos no están documentados. Nada puede dibujar sobre la ventana de inicio de sesión (contraseña) |
 | Reposo propio | `CGEventSource.secondsSinceLastEventType` (sin permisos), panel a `screenSaverWindow + 1` | Solo con Música o Spotify sonando; debe saltar antes que el bloqueo o el apagado de pantalla |
 | Letras | LRCLIB por https (`/api/get`, con `/api/search` de respaldo) | Servicio de terceros; la app Música no expone las suyas. Se consulta solo con el salvapantallas activo |
@@ -103,6 +105,8 @@ puntero (0,2 s, solo mientras está sobre la isla).
 - [ ] Volumen (teclas, auriculares Bluetooth), cargador y batería baja.
 - [ ] Temporizador que termina con el Mac suspendido.
 - [ ] Playlists: abrir la lista, elegir una, reproducir, aleatorio y una canción suelta.
+- [ ] Buscador de playlist: escribir (¿llegan las teclas a la isla?), reproducir un resultado, Intro, Esc, clic fuera, y que otra app recupere el teclado.
+- [ ] Pomodoro: 25/5 por defecto, pausa, saltar, cambiar ajustes, fin de fase con aviso y sonido, descanso largo tras 4 rondas.
 - [ ] Salvapantallas con música: aparecen carátula 3D y letra, y se van al tocar una tecla. Probar también con la pantalla bloqueada.
 - [ ] Deslizar con dos y tres dedos, con y sin captura avanzada.
 - [ ] Pasar el cursor por el notch: no aparece ningún bloque antes de abrirse.

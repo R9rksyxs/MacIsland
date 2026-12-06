@@ -41,6 +41,14 @@ public struct Preferences: Codable, Equatable {
     public var volumeEnabled = true
     public var brightnessEnabled = false      // usa una API privada: desactivado por defecto
     public var weatherEnabled = true
+    public var pomodoroEnabled = true
+    public var pomodoroFocus = 25             // minutos
+    public var pomodoroBreak = 5
+    public var pomodoroLongBreak = 15
+    public var pomodoroRounds = 4             // enfoques antes del descanso largo
+    public var pomodoroAutoBreaks = true      // el descanso empieza solo
+    public var pomodoroAutoFocus = false      // el siguiente enfoque espera a que lo inicies
+    public var pomodoroSound = true
     public var sleepScreenEnabled = true      // canción sobre el salvapantallas
     public var sleepLyrics = true             // descarga la letra de lrclib.net mientras se muestra
     public var sleepIdleScene = true          // pantalla propia tras un rato sin tocar el Mac
@@ -82,6 +90,12 @@ public struct Preferences: Codable, Equatable {
         return try? JSONDecoder().decode(Preferences.self, from: data)
     }
 
+    public var pomodoroConfig: PomodoroConfig {
+        PomodoroConfig(focus: pomodoroFocus, shortBreak: pomodoroBreak, longBreak: pomodoroLongBreak,
+                       rounds: pomodoroRounds, autoStartBreaks: pomodoroAutoBreaks,
+                       autoStartFocus: pomodoroAutoFocus).sanitized()
+    }
+
     public func encoded() -> Data? { try? JSONEncoder().encode(self) }
 
     public func sanitized() -> Preferences {
@@ -93,6 +107,11 @@ public struct Preferences: Codable, Equatable {
         p.animationSpeed = clamp(p.animationSpeed, 0.5, 2)
         p.cornerRadius = clamp(p.cornerRadius, 14, 40)
         p.collapseDelay = clamp(p.collapseDelay, 0.2, 8)
+        let pomodoro = p.pomodoroConfig
+        p.pomodoroFocus = pomodoro.focusMinutes
+        p.pomodoroBreak = pomodoro.shortBreakMinutes
+        p.pomodoroLongBreak = pomodoro.longBreakMinutes
+        p.pomodoroRounds = pomodoro.rounds
         p.sleepIdleDelay = clamp(p.sleepIdleDelay, 15, 600)
         p.hoverDelay = clamp(p.hoverDelay, 0, 1.5)
         p.notificationDuration = clamp(p.notificationDuration, 2, 20)

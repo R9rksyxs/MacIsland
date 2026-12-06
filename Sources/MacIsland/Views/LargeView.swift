@@ -59,6 +59,7 @@ struct LargeView: View {
         case .time: TimerPane(timers: timers, showTimer: prefs.timerEnabled, showStopwatch: prefs.stopwatchEnabled)
         case .weather:
             WeatherPane(weather: model.weather) { model.send(.close); model.openWeatherSettings() }
+        case .pomodoro: PomodoroPane(service: model.pomodoro, store: model.store)
         case .system: systemTab
         }
     }
@@ -115,7 +116,8 @@ struct LargeView: View {
 
     @ViewBuilder private var mediaTab: some View {
         if model.mediaPage == .library {
-            LibraryPane(library: model.library, accent: Color(nsColor: media.accent)) {
+            LibraryPane(library: model.library, accent: Color(nsColor: media.accent),
+                        typing: model.typing, setTyping: { model.setTyping($0) }) {
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) { model.mediaPage = .player }
             }
             .transition(.opacity)

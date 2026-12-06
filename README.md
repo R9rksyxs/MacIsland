@@ -59,6 +59,19 @@ En la vista ampliada, pestaña de música, pulsa el icono de lista (arriba a la 
 la app Música: elige una, reproduce todo, en aleatorio o una canción concreta. Música debe estar abierta; MacIsland
 nunca la abre por su cuenta. Spotify no permite consultar tus playlists desde otras apps.
 
+Encima de la lista de canciones hay un **buscador**: púlsalo, escribe parte del título o del artista (sin importar
+mayúsculas ni tildes) y pulsa una canción para reproducirla, o Intro para la primera. Esc borra la búsqueda y, con el
+campo vacío, devuelve el teclado a la app en la que estabas; un clic fuera también. En playlists de más de 200
+canciones la búsqueda se hace en la playlist entera a través de Música.
+
+## Pomodoro
+
+Pestaña **Pomodoro**, entre El tiempo y Sistema: 25 minutos de enfoque y 5 de descanso por defecto, descanso largo
+(15 min) cada 4 rondas. Desde la propia pestaña puedes elegir un preset (15/3, 25/5, 50/10) o pulsar el icono de
+ajustes para cambiar enfoque, descanso, descanso largo, rondas y si cada fase empieza sola. Los mismos ajustes están
+en Preferencias → Funciones. Al acabar cada fase suena un aviso y aparece en la isla; el contador se ve también en
+el notch mientras corre.
+
 ## Pantalla de reposo
 
 Mientras suena Música o Spotify y el Mac lleva un minuto sin tocarse (ajustable), o sobre el salvapantallas, MacIsland muestra a la derecha la carátula y el título,

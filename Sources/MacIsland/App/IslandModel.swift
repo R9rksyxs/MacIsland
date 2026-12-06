@@ -8,13 +8,14 @@ import MacIslandCore
 enum MediaPage { case player, library }
 
 enum LargeTab: String, CaseIterable, Identifiable {
-    case media, time, weather, system
+    case media, time, weather, pomodoro, system
     var id: String { rawValue }
     var title: String {
         switch self {
         case .media: return "Música y vídeo"
         case .time: return "Temporizador"
         case .weather: return "El tiempo"
+        case .pomodoro: return "Pomodoro"
         case .system: return "Sistema"
         }
     }
@@ -23,6 +24,7 @@ enum LargeTab: String, CaseIterable, Identifiable {
         case .media: return "music.note"
         case .time: return "timer"
         case .weather: return "cloud.sun"
+        case .pomodoro: return "hourglass"
         case .system: return "slider.horizontal.3"
         }
     }
@@ -45,6 +47,7 @@ final class IslandModel: ObservableObject {
     let battery = BatteryService()
     let clipboard = ClipboardService()
     let weather = WeatherService()
+    let pomodoro = PomodoroService()
     let library = MusicLibraryService()
     let pager = PagerState()
     let alerts = AlertService()
@@ -56,9 +59,13 @@ final class IslandModel: ObservableObject {
     @Published var notch = NotchGeometry(hasPhysicalNotch: false, width: 180, height: 32, centerX: 0, topY: 0)
     @Published var largeTab = LargeTab.media
     @Published var mediaPage = MediaPage.player
+    /// `true` mientras la isla tiene el teclado para escribir una búsqueda.
+    @Published private(set) var typing = false
 
     var openPreferences: () -> Void = {}
     var openWeatherSettings: () -> Void = {}
+    /// Lo implementa la ventana: concede o retira el teclado. Devuelve `false` si no se pudo.
+    var keyboardHandler: (Bool) -> Bool = { _ in false }
 
     private var transients: [ActivityKind: Activity] = [:]
     private var since: [ActivityKind: Date] = [:]
@@ -98,6 +105,8 @@ final class IslandModel: ObservableObject {
                                           message: "La cuenta atrás ha llegado a cero.", isCritical: true))
             NSSound(named: "Glass")?.play()
         }
+        pomodoro.onChange = { [weak self] in self?.refresh() }
+        pomodoro.onTransition = { [weak self] transition in self?.pomodoroChanged(transition) }
         volume.onChange = { [weak self] in self?.flash(.volume) }
         brightness.onChange = { [weak self] in self?.flash(.brightness) }
         battery.onEvent = { [weak self] _ in self?.flash(.battery, duration: 3) }
@@ -136,6 +145,8 @@ final class IslandModel: ObservableObject {
         weather.configure(enabled: on && p.weatherEnabled)
         alerts.configure(calendar: on && p.notificationsEnabled && p.calendarAlerts)
         if !p.notificationsEnabled { changeQueue { $0.clear() } }
+        pomodoro.config = p.pomodoroConfig
+        if !p.pomodoroEnabled { pomodoro.reset() }
         if !p.timerEnabled { timers.cancel() }
         if !p.stopwatchEnabled { timers.resetStopwatch() }
         if !on { advance(.close) }
@@ -153,7 +164,10 @@ final class IslandModel: ObservableObject {
         let before = machine.state
         machine = next
         if next.state == .large && before != .large && event != .openLarge { largeTab = .media }
-        if before == .large && next.state != .large { mediaPage = .player }
+        if before == .large && next.state != .large {
+            mediaPage = .player
+            if typing { DispatchQueue.main.async { [weak self] in self?.setTyping(false) } }
+        }
         if before == .compact && next.state != .compact {
             largeTab = event == .openLarge ? largeTab : .media
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
@@ -200,12 +214,29 @@ final class IslandModel: ObservableObject {
             case .media: return p.mediaEnabled
             case .time: return p.timerEnabled || p.stopwatchEnabled
             case .weather: return p.weatherEnabled
+            case .pomodoro: return p.pomodoroEnabled
             case .system: return true
             }
         }
     }
 
     var selectedTab: LargeTab { tabs.contains(largeTab) ? largeTab : (tabs.first ?? .system) }
+
+    /// Concede el teclado a la isla solo mientras se escribe; el resto del tiempo no roba el foco a otras apps.
+    func setTyping(_ on: Bool) {
+        guard on != typing else { return }
+        if on {
+            guard state == .large else { return }
+            guard keyboardHandler(true) else {
+                library.report("macOS no ha dado el teclado a la isla. Busca desde la app Música.")
+                return
+            }
+            typing = true
+        } else {
+            typing = false
+            _ = keyboardHandler(false)
+        }
+    }
 
     func toggleLibrary() {
         withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
@@ -268,6 +299,20 @@ final class IslandModel: ObservableObject {
         }
     }
 
+    /// Fin de una fase: aviso en la isla (y sonido si está activado).
+    private func pomodoroChanged(_ transition: PomodoroTransition) {
+        let title: String
+        let message: String
+        switch (transition.from, transition.to) {
+        case (.focus, .longBreak): title = "Descanso largo"; message = "Ciclo completado: tómate un buen descanso."
+        case (.focus, _): title = "Hora de descansar"; message = "Has terminado un enfoque."
+        default: title = "A concentrarse"; message = "El descanso ha terminado."
+        }
+        let detail = transition.autoStarted ? message : message + " Pulsa iniciar cuando quieras."
+        post(IslandNotification(appName: "Pomodoro", title: title, message: detail, isCritical: true))
+        if store.prefs.pomodoroSound { NSSound(named: "Glass")?.play() }
+    }
+
     private func flash(_ kind: ActivityKind, duration: TimeInterval? = nil) {
         guard store.prefs.enabled else { return }
         let now = Date()
@@ -286,6 +331,7 @@ final class IslandModel: ObservableObject {
         lastRefresh = now
         advance(.tick, now: now)
         timers.update(now: now)
+        pomodoro.update(now: now)
 
         let p = store.prefs
         transients = transients.filter { ($0.value.expiresAt ?? now) > now }
@@ -299,6 +345,7 @@ final class IslandModel: ObservableObject {
         }
         persistent(.media, p.mediaEnabled && media.nowPlaying?.isPlaying == true)
         persistent(.timer, p.timerEnabled && timers.isCountdownActive)
+        persistent(.pomodoro, p.pomodoroEnabled && pomodoro.isActive)
         persistent(.stopwatch, p.stopwatchEnabled && timers.stopwatch.isRunning)
 
         if let note = queue.current {
@@ -321,6 +368,7 @@ final class IslandModel: ObservableObject {
         if let d = machine.nextDeadline { dates.append(d) }
         dates += transients.values.compactMap { $0.expiresAt }
         if let end = timers.countdown.scheduledEnd { dates.append(end) }
+        if let end = pomodoro.state.scheduledEnd { dates.append(end) }
         if notificationWasVisible { dates.append(now.addingTimeInterval(0.25)) }
         guard let first = dates.min() else { return }
         let timer = Timer(timeInterval: max(0.03, first.timeIntervalSince(now) + 0.01), repeats: false) { [weak self] _ in

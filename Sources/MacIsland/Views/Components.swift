@@ -157,13 +157,14 @@ struct LevelBar: View {
 
 struct ProgressRing<Label: View>: View {
     var progress: Double
+    var tint: Color = .orange
     @ViewBuilder var label: Label
 
     var body: some View {
         ZStack {
             Circle().stroke(Color.white.opacity(0.15), lineWidth: 4)
             Circle().trim(from: 0, to: min(1, max(0, progress)))
-                .stroke(Color.orange, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .stroke(tint, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             label
         }

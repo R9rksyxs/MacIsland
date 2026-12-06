@@ -192,6 +192,21 @@ private struct FeaturesPane: View {
                 Toggle("Temporizador", isOn: $store.prefs.timerEnabled)
                 Toggle("Cronómetro", isOn: $store.prefs.stopwatchEnabled)
             }
+            Section("Pomodoro") {
+                Toggle("Pestaña Pomodoro", isOn: $store.prefs.pomodoroEnabled)
+                Stepper("Enfoque: \(store.prefs.pomodoroFocus) min", value: $store.prefs.pomodoroFocus,
+                        in: PomodoroConfig.focusRange)
+                Stepper("Descanso: \(store.prefs.pomodoroBreak) min", value: $store.prefs.pomodoroBreak,
+                        in: PomodoroConfig.shortBreakRange)
+                Stepper("Descanso largo: \(store.prefs.pomodoroLongBreak) min", value: $store.prefs.pomodoroLongBreak,
+                        in: PomodoroConfig.longBreakRange)
+                Stepper("Rondas hasta el descanso largo: \(store.prefs.pomodoroRounds)", value: $store.prefs.pomodoroRounds,
+                        in: PomodoroConfig.roundsRange)
+                Toggle("Empezar el descanso automáticamente", isOn: $store.prefs.pomodoroAutoBreaks)
+                Toggle("Empezar el siguiente enfoque automáticamente", isOn: $store.prefs.pomodoroAutoFocus)
+                Toggle("Sonido al cambiar de fase", isOn: $store.prefs.pomodoroSound)
+                note("Por defecto 25 minutos de enfoque y 5 de descanso. También puedes cambiarlo desde la propia pestaña Pomodoro de la isla. Los cambios se aplican a la siguiente fase; la que está en curso no se altera.")
+            }
             Section("Sistema") {
                 Toggle("Batería", isOn: $store.prefs.batteryEnabled)
                 Toggle("Volumen", isOn: $store.prefs.volumeEnabled)
@@ -273,7 +288,7 @@ private struct BehaviorPane: View {
         case .notification: return "Notificaciones"
         case .clipboard: return "Portapapeles"
         case .battery: return "Batería"
-        case .timer: return "Temporizador y cronómetro"
+        case .timer: return "Temporizador, cronómetro y Pomodoro"
         case .media: return "Multimedia"
         }
     }

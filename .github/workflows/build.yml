@@ -32,7 +32,7 @@ jobs:
       - name: Publicar en Releases
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: v1.4.${{ github.run_number }}
+          TAG: v1.5.${{ github.run_number }}
         run: |
           (cd dist && zip -q ../MacIsland.zip MacIsland.dmg)
           cat > notas.md <<'NOTAS'

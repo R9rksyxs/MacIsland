@@ -37,6 +37,8 @@ final class ScriptCompileTests: XCTestCase {
         try compile(try XCTUnwrap(MusicLibrary.playScript(playlistID: id, shuffle: true)), requires: path)
         try compile(try XCTUnwrap(MusicLibrary.playScript(playlistID: id, shuffle: false)), requires: path)
         try compile(try XCTUnwrap(MusicLibrary.playTrackScript(playlistID: id, index: 3)), requires: path)
+        try compile(try XCTUnwrap(MusicLibrary.playTrackScript(playlistID: id, trackID: "FEDCBA9876543210")), requires: path)
+        try compile(try XCTUnwrap(MusicLibrary.searchScript(playlistID: id, query: "queen \"bohemian\" \\ rhapsody")), requires: path)
     }
 
     func testLowPowerMode() throws {

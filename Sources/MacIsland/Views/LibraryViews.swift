@@ -8,6 +8,9 @@ import MacIslandCore
 struct LibraryPane: View {
     @ObservedObject var library: MusicLibraryService
     let accent: Color
+    /// El teclado solo se concede a la isla mientras se escribe una búsqueda.
+    let typing: Bool
+    let setTyping: (Bool) -> Void
     let didPlay: () -> Void
 
     var body: some View {
@@ -36,7 +39,7 @@ struct LibraryPane: View {
             }
         }
         .onAppear { library.setVisible(true) }
-        .onDisappear { library.setVisible(false) }
+        .onDisappear { library.setVisible(false); setTyping(false) }
     }
 
     private var notRunning: some View {
@@ -95,18 +98,37 @@ struct LibraryPane: View {
                         library.play(playlist, shuffle: true, done: didPlay)
                     }
                 }
+                LibrarySearchField(library: library, typing: typing, setTyping: setTyping) {
+                    if let first = library.visibleTracks.first {
+                        library.play(first, in: playlist, done: didPlay)
+                    }
+                }
                 if library.loadingTracks {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if library.isSearching && library.visibleTracks.isEmpty {
+                    VStack(spacing: 6) {
+                        if library.searching || library.searchIsPartial {
+                            ProgressView().controlSize(.small)
+                            Text("Buscando en toda la playlist…")
+                        } else {
+                            Image(systemName: "magnifyingglass").font(.system(size: 20))
+                            Text("Sin resultados para «\(MusicLibrary.cleanQuery(library.query))»")
+                        }
+                    }
+                    .font(.system(size: 11)).foregroundStyle(Color.white.opacity(0.5))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView(showsIndicators: false) {
                         LazyVStack(spacing: 1) {
-                            ForEach(library.tracks) { track in
+                            ForEach(library.visibleTracks) { track in
                                 LibraryRow(selected: false, accent: accent) {
-                                    library.play(trackAt: track.id, in: playlist, done: didPlay)
+                                    library.play(track, in: playlist, done: didPlay)
                                 } label: {
                                     HStack(spacing: 8) {
-                                        Text("\(track.id)").frame(width: 22, alignment: .trailing)
-                                            .foregroundStyle(Color.white.opacity(0.35)).monospacedDigit()
+                                        if !library.isSearching {
+                                            Text("\(track.id)").frame(width: 22, alignment: .trailing)
+                                                .foregroundStyle(Color.white.opacity(0.35)).monospacedDigit()
+                                        }
                                         VStack(alignment: .leading, spacing: 0) {
                                             Text(track.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
                                             if !track.artist.isEmpty {
@@ -119,8 +141,8 @@ struct LibraryPane: View {
                                     .font(.system(size: 11))
                                 }
                             }
-                            if playlist.count > MusicLibrary.maxTracks {
-                                Text("Se muestran las primeras \(MusicLibrary.maxTracks) canciones.")
+                            if playlist.count > MusicLibrary.maxTracks, !library.isSearching {
+                                Text("Se muestran las primeras \(MusicLibrary.maxTracks) canciones. Usa el buscador para encontrar el resto.")
                                     .font(.system(size: 9)).foregroundStyle(Color.white.opacity(0.35)).padding(.top, 4)
                             }
                         }
@@ -156,6 +178,58 @@ struct LibraryPane: View {
             .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())
+    }
+}
+
+/// Buscador de la playlist. Es un botón hasta que se pulsa: solo entonces la isla recibe el teclado.
+struct LibrarySearchField: View {
+    @ObservedObject var library: MusicLibraryService
+    let typing: Bool
+    let setTyping: (Bool) -> Void
+    let submit: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.5))
+            if typing {
+                TextField("Buscar canción o artista", text: Binding(get: { library.query },
+                                                                     set: { library.setQuery($0) }))
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 11.5))
+                    .focused($focused)
+                    .onSubmit(submit)
+                    .onExitCommand {
+                        if library.query.isEmpty { setTyping(false) } else { library.setQuery("") }
+                    }
+                    .onAppear { DispatchQueue.main.async { focused = true } }
+            } else {
+                Button { setTyping(true) } label: {
+                    Text(library.query.isEmpty ? "Buscar en la playlist" : library.query)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color.white.opacity(library.query.isEmpty ? 0.4 : 0.9))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Buscar una canción en la playlist")
+            }
+            if library.searching { ProgressView().controlSize(.mini) }
+            if !library.query.isEmpty {
+                Button { library.setQuery("") } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 11))
+                        .foregroundStyle(Color.white.opacity(0.45))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Borrar la búsqueda")
+            }
+        }
+        .padding(.horizontal, 9).frame(height: 24)
+        .background(Capsule().fill(Color.white.opacity(typing ? 0.14 : 0.08)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(typing ? 0.25 : 0), lineWidth: 0.5))
+        .animation(.easeOut(duration: 0.15), value: typing)
     }
 }
 

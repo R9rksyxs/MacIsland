@@ -52,6 +52,7 @@ Core Animation. AVFoundation no se usa: no da acceso a lo que reproducen otras a
 | QuickTime Player | AppleScript cada 2 s mientras está abierto | Solo el documento en primer plano |
 | Playlists de Música | AppleScript (`user playlist`, `persistent ID`); identificador validado antes de interpolarlo | Solo Apple Music; Spotify no ofrece equivalente público. Máximo 200 canciones por playlist |
 | Pantalla de reposo | Panel a `screenSaverWindow + 1` (nivel que Apple documenta para ello); `NSWorkspace` y avisos `com.apple.screensaver.didstart/didstop` | Los avisos no están documentados. Nada puede dibujar sobre la ventana de inicio de sesión (contraseña) |
+| Reposo propio | `CGEventSource.secondsSinceLastEventType` (sin permisos), panel a `screenSaverWindow + 1` | Solo con Música o Spotify sonando; debe saltar antes que el bloqueo o el apagado de pantalla |
 | Letras | LRCLIB por https (`/api/get`, con `/api/search` de respaldo) | Servicio de terceros; la app Música no expone las suyas. Se consulta solo con el salvapantallas activo |
 | Otras apps | Opcional: `media-control`; si no, teclas multimedia | No hay API pública para leer el "En reproducción" ajeno |
 | Portadas | Spotify: URL; Música: AppleScript | Pueden faltar en contenido en streaming |

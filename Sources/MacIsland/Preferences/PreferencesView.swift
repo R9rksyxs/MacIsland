@@ -182,7 +182,11 @@ private struct FeaturesPane: View {
                 Toggle("Mostrar la canción sobre el salvapantallas", isOn: $store.prefs.sleepScreenEnabled)
                 Toggle("Mostrar la letra", isOn: $store.prefs.sleepLyrics)
                     .disabled(!store.prefs.sleepScreenEnabled)
-                note("Aparece solo sobre el salvapantallas y mientras suena algo. macOS no permite dibujar sobre la pantalla donde escribes la contraseña. La letra se descarga de lrclib.net, al que se envían el título, el artista, el álbum y la duración mientras se muestra.")
+                Toggle("Pantalla propia tras un rato sin tocar el Mac", isOn: $store.prefs.sleepIdleScene)
+                    .disabled(!store.prefs.sleepScreenEnabled)
+                SliderRow(title: "Tiempo sin tocar el Mac", value: $store.prefs.sleepIdleDelay, range: 15...600) { "\(Int($0)) s" }
+                    .disabled(!store.prefs.sleepScreenEnabled || !store.prefs.sleepIdleScene)
+                note("Aparece mientras suena Música o Spotify, sobre el salvapantallas o, pasado ese tiempo, en una pantalla propia. Ponlo por debajo del tiempo que tengas para apagar la pantalla o bloquear el Mac. macOS no permite dibujar sobre la pantalla de bloqueo, la de la contraseña: cualquier tecla o toque cierra todo esto. La letra se descarga de lrclib.net, al que se envían el título, el artista, el álbum y la duración mientras se muestra.")
             }
             Section("Reloj") {
                 Toggle("Temporizador", isOn: $store.prefs.timerEnabled)

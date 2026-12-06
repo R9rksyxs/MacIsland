@@ -12,11 +12,11 @@ final class SleepPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-/// Muestra la canción y su letra mientras el salvapantallas está activo.
+/// Muestra la canción y su letra: sobre el salvapantallas de macOS, o en una pantalla propia tras un rato
+/// sin tocar el Mac (por defecto, un minuto).
 ///
-/// Limitaciones de macOS: ninguna app puede dibujar sobre la pantalla de la contraseña (la ventana de
-/// inicio de sesión), así que esto solo aparece sobre el salvapantallas. Con cualquier tecla o movimiento
-/// del ratón macOS lo cierra y se desvanece también.
+/// Limitaciones de macOS: ninguna app puede dibujar sobre la pantalla de bloqueo (la ventana de
+/// inicio de sesión). Con cualquier tecla o movimiento del ratón, todo esto se desvanece.
 @MainActor
 final class SleepScreenController {
     private static let engineID = "com.apple.ScreenSaver.Engine"
@@ -29,6 +29,8 @@ final class SleepScreenController {
     private var monitors: [Any] = []
     private var cancellables: Set<AnyCancellable> = []
     private var shownAt = Date.distantPast
+    private var idleMode = false
+    private var idleTimer: Timer?
 
     init(model: IslandModel, store: SettingsStore) {
         self.model = model
@@ -58,18 +60,61 @@ final class SleepScreenController {
         watch(distributed, Notification.Name("com.apple.screensaver.didstart")) { [weak self] _ in self?.show() }
         watch(distributed, Notification.Name("com.apple.screensaver.didstop")) { [weak self] _ in self?.hide() }
         watch(workspace, NSWorkspace.screensDidSleepNotification) { [weak self] _ in self?.hide() }
+        watch(distributed, Notification.Name("com.apple.screenIsLocked")) { [weak self] _ in self?.hide(animated: false) }
+        scheduleIdleCheck(after: 3)
     }
 
     func stop() {
+        idleTimer?.invalidate()
+        idleTimer = nil
         hide(animated: false)
         tokens.forEach { $0.0.removeObserver($0.1) }
         tokens = []
     }
 
-    private func show() {
+    // MARK: - Reposo propio
+
+    /// Segundos desde la última tecla, clic o movimiento. No requiere ningún permiso.
+    private var idleSeconds: Double {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+    }
+
+    /// Un solo temporizador de un disparo: espaciado mientras no pasa nada, ágil mientras se muestra.
+    private func scheduleIdleCheck(after seconds: TimeInterval) {
+        idleTimer?.invalidate()
+        let timer = Timer(timeInterval: seconds, repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.idleCheck() }
+        }
+        timer.tolerance = seconds * 0.2
+        RunLoop.main.add(timer, forMode: .common)
+        idleTimer = timer
+    }
+
+    private func idleCheck() {
+        let prefs = store.prefs
+        guard prefs.enabled, prefs.sleepScreenEnabled, prefs.sleepIdleScene else {
+            if idleMode { hide() }
+            scheduleIdleCheck(after: 5)
+            return
+        }
+        if panels.isEmpty {
+            // Solo con música de Música o Spotify sonando: un vídeo a pantalla completa no se tapa.
+            if let info = model.media.nowPlaying, info.isPlaying, info.source == .appleMusic || info.source == .spotify,
+               idleSeconds >= prefs.sleepIdleDelay {
+                show(backdrop: true)
+            }
+            scheduleIdleCheck(after: panels.isEmpty ? 3 : 0.5)
+        } else {
+            if idleMode, idleSeconds < 1, Date().timeIntervalSince(shownAt) > 1.5 { hide() }
+            scheduleIdleCheck(after: idleMode ? 0.5 : 3)
+        }
+    }
+
+    private func show(backdrop: Bool = false) {
         let prefs = store.prefs
         guard prefs.enabled, prefs.sleepScreenEnabled, panels.isEmpty, model.media.nowPlaying != nil else { return }
         shownAt = Date()
+        idleMode = backdrop
         for screen in NSScreen.screens {
             let panel = SleepPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
                                    backing: .buffered, defer: false)
@@ -83,7 +128,7 @@ final class SleepScreenController {
             // Apple documenta este nivel para mostrar algo por encima de un salvapantallas.
             panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.screenSaverWindow)) + 1)
             panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-            let view = SleepScreenView(media: model.media, lyrics: lyrics, showLyrics: prefs.sleepLyrics)
+            let view = SleepScreenView(media: model.media, lyrics: lyrics, showLyrics: prefs.sleepLyrics, backdrop: backdrop)
             panel.contentView = NSHostingView(rootView: view)
             panel.setFrame(screen.frame, display: true)
             panel.alphaValue = 0
@@ -112,6 +157,7 @@ final class SleepScreenController {
     }
 
     private func hide(animated: Bool = true) {
+        idleMode = false
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors = []
         cancellables.removeAll()

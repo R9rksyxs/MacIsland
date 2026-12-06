@@ -85,6 +85,8 @@ struct SleepScreenView: View {
     @ObservedObject var media: MediaService
     @ObservedObject var lyrics: LyricsService
     let showLyrics: Bool
+    /// Fondo propio (pantalla de reposo de MacIsland). Sin él, el salvapantallas se ve detrás.
+    let backdrop: Bool
 
     var body: some View {
         GeometryReader { geometry in
@@ -92,6 +94,7 @@ struct SleepScreenView: View {
             let lyricsSize = CGSize(width: 640, height: 640)
             let cardSize = CGSize(width: 440, height: 600)
             ZStack {
+                if backdrop { background }
                 // Un velo suave en los bordes para que se lea sobre cualquier salvapantallas.
                 HStack(spacing: 0) {
                     LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing)
@@ -116,6 +119,21 @@ struct SleepScreenView: View {
             .animation(.easeInOut(duration: 0.6), value: media.nowPlaying?.trackKey)
         }
         .ignoresSafeArea()
+    }
+
+    /// Negro puro con un resplandor desenfocado de la carátula.
+    private var background: some View {
+        ZStack {
+            Color.black
+            if let art = media.artwork {
+                Image(nsImage: art).resizable().scaledToFill()
+                    .blur(radius: 90).opacity(0.32).scaleEffect(1.4)
+            } else {
+                Color(nsColor: media.accent).opacity(0.12)
+            }
+        }
+        .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.8), value: media.nowPlaying?.trackKey)
     }
 
     private func lyricsPanel(info: NowPlaying, size: CGSize, scale: CGFloat) -> some View {

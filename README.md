@@ -61,11 +61,11 @@ nunca la abre por su cuenta. Spotify no permite consultar tus playlists desde ot
 
 ## Pantalla de reposo
 
-Mientras el salvapantallas está activo y suena algo, MacIsland muestra a la derecha la carátula y el título,
+Mientras suena Música o Spotify y el Mac lleva un minuto sin tocarse (ajustable), o sobre el salvapantallas, MacIsland muestra a la derecha la carátula y el título,
 inclinados en 3D hacia el centro, y a la izquierda la letra sincronizada. Las letras vienen de
 [LRCLIB](https://lrclib.net/) (título, artista, álbum y duración se envían solo mientras se muestra) y no existe
-una forma pública de leer las de la app Música. macOS no permite dibujar sobre la pantalla de la contraseña:
-al tocar una tecla o el ratón el salvapantallas se cierra y esto desaparece con él.
+una forma pública de leer las de la app Música. macOS no permite dibujar sobre la pantalla de bloqueo (la
+de la contraseña): al tocar una tecla o el ratón todo esto desaparece, y si el Mac ya se ha bloqueado no se puede mostrar nada.
 
 ## Gesto de tres dedos
 

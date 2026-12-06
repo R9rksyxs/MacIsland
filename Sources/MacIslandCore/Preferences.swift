@@ -43,6 +43,8 @@ public struct Preferences: Codable, Equatable {
     public var weatherEnabled = true
     public var sleepScreenEnabled = true      // canción sobre el salvapantallas
     public var sleepLyrics = true             // descarga la letra de lrclib.net mientras se muestra
+    public var sleepIdleScene = true          // pantalla propia tras un rato sin tocar el Mac
+    public var sleepIdleDelay: Double = 60    // segundos sin tocar el Mac
     public var swipeEnabled = true
     public var swipeAdvanced = false          // requiere Monitorización de entrada
 
@@ -91,6 +93,7 @@ public struct Preferences: Codable, Equatable {
         p.animationSpeed = clamp(p.animationSpeed, 0.5, 2)
         p.cornerRadius = clamp(p.cornerRadius, 14, 40)
         p.collapseDelay = clamp(p.collapseDelay, 0.2, 8)
+        p.sleepIdleDelay = clamp(p.sleepIdleDelay, 15, 600)
         p.hoverDelay = clamp(p.hoverDelay, 0, 1.5)
         p.notificationDuration = clamp(p.notificationDuration, 2, 20)
         p.hudDuration = clamp(p.hudDuration, 0.8, 5)
